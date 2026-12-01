@@ -4,9 +4,9 @@ Scheme:                      recursive  Reduced form:            TVP-VAR-SV(2)
 Observations:                      157  Kept draws:                        750
 --------------------------------------------------------------------------------
 equation     |impact| at start   |impact| at end
-y                       0.6042            0.4227
-pi                      0.2121            0.5736
-i                       0.4831            0.1651
+y                       0.6119            0.5240
+pi                      0.2110            0.5813
+i                       0.4728            0.1639
 ================================================================================
 The identifying restriction is recursive in the order of names, declared at
 estimation time through the triangular factorization: a different ordering is a

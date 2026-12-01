@@ -36,7 +36,9 @@ from .policies import DeterministicPolicy, TabularQPolicy, TrainedCell, make_ddp
 
 __all__ = ["load_cell", "load_cells", "save_cell", "save_cells"]
 
-_FORMAT_VERSION = 2
+#: Version 3: the DDPG actors hold their parameters in policy-rate units. A version-2 state would load
+#: into them without error and describe a different policy, so older files are refused.
+_FORMAT_VERSION = 3
 
 
 def save_cell(cell: TrainedCell, path: str | os.PathLike[str], *, sac_hidden: tuple[int, ...] = (64, 64)) -> Path:
@@ -56,37 +58,60 @@ def save_cell(cell: TrainedCell, path: str | os.PathLike[str], *, sac_hidden: tu
     return target
 
 
-def load_cell(path: str | os.PathLike[str]) -> TrainedCell:
-    """Read a cell written by :func:`save_cell` and rebuild its policy module.
+def _read_payload(source: Path) -> dict[str, Any]:
+    """The raw content of a cell file, checked only for being a cell of some format version.
 
     Raises:
         ArtifactError: If the file is missing, damaged, or not a trained cell.
     """
-    source = Path(path)
     if not source.is_file():
         raise ArtifactError(f"{source} not found; run the notebook that trains this cell first")
     try:
         payload = torch.load(source, map_location="cpu", weights_only=True)
     except Exception as exc:  # torch raises several unrelated types for a damaged file
         raise ArtifactError(f"{source} could not be read: {exc}") from exc
-    if not isinstance(payload, dict) or payload.get("kind") != "cell" or payload.get("version") != _FORMAT_VERSION:
+    if not isinstance(payload, dict) or payload.get("kind") != "cell" or "env_name" not in payload:
+        raise ArtifactError(f"{source} is not a trained cell; re-run the algorithm notebook that trains it")
+    return payload
+
+
+def _build_cell(payload: dict[str, Any], source: Path) -> TrainedCell:
+    """Rebuild the policy module of a payload of the current format version.
+
+    Raises:
+        ArtifactError: If the payload is of another format version or lacks a field.
+    """
+    if payload.get("version") != _FORMAT_VERSION:
         raise ArtifactError(f"{source} is not a trained cell of format version {_FORMAT_VERSION}; "
                             "re-run the algorithm notebook that trains it")
+    try:
+        algo, state, lagged_rate = payload["algo"], payload["state"], bool(payload["lagged_rate"])
+        if algo == "Q-learning":
+            policy: torch.nn.Module = TabularQPolicy(payload["action_high"], action_grid=state["action_grid"].tolist(),
+                                                     y_edges=state["y_edges"].tolist(), pi_edges=state["pi_edges"].tolist())
+            policy.load_state_dict(state)
+        else:
+            width = obs_dim(payload["obs_spec"], lagged_rate)
+            actor = (make_ddpg_actor(width, payload["policy_variant"], int(payload["actor_nodes"]), float(payload["action_high"]))
+                     if algo == "DDPG" else make_sac_actor(width, payload["sac_hidden"]))
+            actor.load_state_dict(state)
+            policy = DeterministicPolicy(actor)
+        return TrainedCell(algo, payload["env_name"], payload["obs_spec"], payload["policy_variant"], payload["critic_nodes"],
+                           payload["actor_nodes"], payload["steady_state_reward"], policy.eval(), payload["action_high"],
+                           list(payload["training_rewards"]), lagged_rate, float(payload.get("eval_reward", float("nan"))))
+    except (KeyError, RuntimeError) as exc:  # a missing field, or a state that does not fit the rebuilt module
+        raise ArtifactError(f"{source} does not hold a complete trained cell ({exc}); "
+                            "re-run the algorithm notebook that trains it") from exc
 
-    algo, state, lagged_rate = payload["algo"], payload["state"], bool(payload["lagged_rate"])
-    if algo == "Q-learning":
-        policy: torch.nn.Module = TabularQPolicy(payload["action_high"], action_grid=state["action_grid"].tolist(),
-                                                 y_edges=state["y_edges"].tolist(), pi_edges=state["pi_edges"].tolist())
-        policy.load_state_dict(state)
-    else:
-        width = obs_dim(payload["obs_spec"], lagged_rate)
-        actor = (make_ddpg_actor(width, payload["policy_variant"], int(payload["actor_nodes"])) if algo == "DDPG"
-                 else make_sac_actor(width, payload["sac_hidden"]))
-        actor.load_state_dict(state)
-        policy = DeterministicPolicy(actor)
-    return TrainedCell(algo, payload["env_name"], payload["obs_spec"], payload["policy_variant"], payload["critic_nodes"],
-                       payload["actor_nodes"], payload["steady_state_reward"], policy.eval(), payload["action_high"],
-                       list(payload["training_rewards"]), lagged_rate, float(payload.get("eval_reward", float("nan"))))
+
+def load_cell(path: str | os.PathLike[str]) -> TrainedCell:
+    """Read a cell written by :func:`save_cell` and rebuild its policy module.
+
+    Raises:
+        ArtifactError: If the file is missing, damaged, or not a trained cell of the current format.
+    """
+    source = Path(path)
+    return _build_cell(_read_payload(source), source)
 
 
 def save_cells(cells: Iterable[TrainedCell], directory: str | os.PathLike[str], *,
@@ -95,14 +120,28 @@ def save_cells(cells: Iterable[TrainedCell], directory: str | os.PathLike[str], 
     return [save_cell(cell, Path(directory) / f"{cell.key}.pt", sac_hidden=sac_hidden) for cell in cells]
 
 
-def load_cells(directory: str | os.PathLike[str], *, algo: Optional[str] = None) -> list[TrainedCell]:
-    """Load every cell saved in ``directory``, optionally only those of one algorithm.
+def load_cells(directory: str | os.PathLike[str], *, algo: Optional[str] = None,
+               economies: Optional[Iterable[str]] = None) -> list[TrainedCell]:
+    """Load every cell saved in ``directory``, optionally only those of one algorithm or of some economies.
+
+    Args:
+        directory: Folder of ``*.pt`` cell files.
+        algo: Keep only cells of this algorithm.
+        economies: Keep only cells trained in these economies. Files of other economies are skipped
+            before their format is checked, so cells left behind by an economy that is no longer
+            trained do not stop the load.
 
     Raises:
-        ArtifactError: If the directory holds no matching cell.
+        ArtifactError: If a file that is not skipped cannot be loaded, or no cell matches.
     """
     source = Path(directory)
-    cells = [load_cell(path) for path in sorted(source.glob("*.pt"))] if source.is_dir() else []
+    wanted = None if economies is None else {str(name) for name in economies}
+    cells = []
+    for path in (sorted(source.glob("*.pt")) if source.is_dir() else []):
+        payload = _read_payload(path)
+        if wanted is not None and payload["env_name"] not in wanted:
+            continue
+        cells.append(_build_cell(payload, path))
     if algo is not None:
         cells = [cell for cell in cells if cell.algo == algo]
     if not cells:

@@ -8,7 +8,7 @@
       "label": "Table 9.1",
       "slug": "trained_cells",
       "title": "SAC cells",
-      "note": "One run of 12500 frames per cell, actor and critics with hidden layers (64, 64). SS reward: reward at the deterministic closed-loop steady state of the selected checkpoint; -inf when no checkpoint has one. Eval reward: mean per-step reward over 50 stochastic episodes.",
+      "note": "One run of 6000 frames per cell, actor and critics with hidden layers (64, 64). SS reward: reward at the deterministic closed-loop steady state of the selected checkpoint; -inf when no checkpoint has one. Eval reward: mean per-step reward over 50 stochastic episodes.",
       "file": "tab_09_01_trained_cells.png"
     },
     {
@@ -53,7 +53,7 @@
       "label": "Figure 9.4",
       "slug": "simulated_paths_svar",
       "title": "SAC policies and the reference rules in the SVAR economy",
-      "note": "Simulated from the first two estimation-window quarters under freshly drawn shocks; every policy faces the same shocks within an economy. Not a historical counterfactual: the Actual line shares only its first two quarters with the simulations.",
+      "note": "Historical counterfactual (H&T, Section 3.3): from the first two estimation-window quarters the economy is run forward under its own estimated shocks with the policy rate set by each policy. The Actual line is the outcome of the same shocks under the realised policy rate.",
       "file": "fig_09_04_simulated_paths_svar.png"
     },
     {
@@ -62,7 +62,7 @@
       "label": "Figure 9.5",
       "slug": "simulated_paths_narx",
       "title": "SAC policies and the reference rules in the NARX economy",
-      "note": "Simulated from the first two estimation-window quarters under freshly drawn shocks; every policy faces the same shocks within an economy. Not a historical counterfactual: the Actual line shares only its first two quarters with the simulations.",
+      "note": "Historical counterfactual (H&T, Section 3.3): from the first two estimation-window quarters the economy is run forward under its own estimated shocks with the policy rate set by each policy. The Actual line is the outcome of the same shocks under the realised policy rate.",
       "file": "fig_09_05_simulated_paths_narx.png"
     },
     {
@@ -71,7 +71,7 @@
       "label": "Table 9.3",
       "slug": "loss_decomposition",
       "title": "Loss decomposition of the simulated paths: SAC and the reference rules",
-      "note": "Mean squared deviations over the simulated quarters; Loss weights them as the reward does. Penalty is the mean footnote-13 term, so Loss + Penalty is minus the mean reward. The Actual row is the same statistic on the realised data and is a reference level, not a like-for-like comparison.",
+      "note": "Mean squared deviations over the counterfactual quarters; Loss weights them as the reward does (H&T, Table 4). Penalty is the mean footnote-7 term, so Loss + Penalty is minus the mean reward. The Actual row is the same statistic on the realised data, the outcome of the same shocks under the realised policy rate.",
       "file": "tab_09_03_loss_decomposition.png"
     }
   ]

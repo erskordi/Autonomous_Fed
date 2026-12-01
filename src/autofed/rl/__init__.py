@@ -41,21 +41,25 @@ from .evaluation import coefficient_table, linearise_policy, policy_surface
 from .lab import ECONOMIES, N_INIT, PolicyLab
 from .policies import (
     ACTION_SPEC,
+    CRITIC_MIX_NODES,
+    INPUT_SCALE,
     OBS_DIM,
     PI_EDGES,
+    TANH_SPAN,
     Y_EDGES,
-    ZLB_LEAK,
     DeterministicPolicy,
     LinearActorNet,
     NonlinearActorNet,
+    PathCritic,
     ReferenceRule,
     TabularQPolicy,
     TrainedCell,
     as_env_policy,
+    input_centre,
     make_ddpg_actor,
     make_sac_actor,
     obs_dim,
-    zero_lower_bound,
+    rule_weights,
 )
 from .robustness import RS99_STATE, build_rs99_F, rs99_rule_vector, rs99_table, rs99_variances, solve_discrete_lyapunov
 from .training import (
@@ -76,12 +80,13 @@ from .transitions import NARXTransition, NSSMTransition, RecursiveLinearTransiti
 logging.getLogger("torchrl").setLevel(logging.WARNING)
 
 __all__ = [
-    "ACTION_SPEC", "ECONOMIES", "N_INIT", "OBS_DIM", "PI_EDGES", "RS99_STATE", "Y_EDGES", "ZLB_LEAK", "AgentCandidate",
-    "DeterministicPolicy", "EpisodeTracker", "LinearActorNet", "MonetaryEnv", "NARXTransition", "NSSMTransition",
-    "NonlinearActorNet", "OffPolicyAgent", "PolicyLab", "RLConfig", "RecursiveLinearTransition", "ReferenceRule",
-    "TabularQPolicy", "TrainedCell", "Transition", "as_env_policy", "build_ddpg_agent", "build_rs99_F", "build_sac_agent",
-    "cb_penalty", "cb_reward", "coefficient_table", "episodic", "is_terminal", "linearise_policy", "load_cell", "load_cells",
-    "make_ddpg_actor", "make_sac_actor", "normalised_to_rate", "obs_dim", "policy_surface", "rate_to_normalised",
-    "rs99_rule_vector", "rs99_table", "rs99_variances", "save_cell", "save_cells", "select_best_candidate",
-    "solve_discrete_lyapunov", "train_ddpg_cell", "train_off_policy", "train_q_cell", "train_sac_cell", "zero_lower_bound",
+    "ACTION_SPEC", "CRITIC_MIX_NODES", "ECONOMIES", "INPUT_SCALE", "N_INIT", "OBS_DIM", "PI_EDGES", "RS99_STATE", "TANH_SPAN",
+    "Y_EDGES", "AgentCandidate", "DeterministicPolicy", "EpisodeTracker", "LinearActorNet", "MonetaryEnv", "NARXTransition",
+    "NSSMTransition", "NonlinearActorNet", "OffPolicyAgent", "PathCritic", "PolicyLab", "RLConfig", "RecursiveLinearTransition",
+    "ReferenceRule", "TabularQPolicy", "TrainedCell", "Transition", "as_env_policy", "build_ddpg_agent", "build_rs99_F",
+    "build_sac_agent", "cb_penalty", "cb_reward", "coefficient_table", "episodic", "input_centre", "is_terminal",
+    "linearise_policy", "load_cell", "load_cells", "make_ddpg_actor", "make_sac_actor", "normalised_to_rate", "obs_dim",
+    "policy_surface", "rate_to_normalised", "rs99_rule_vector", "rs99_table", "rs99_variances", "rule_weights", "save_cell",
+    "save_cells", "select_best_candidate", "solve_discrete_lyapunov", "train_ddpg_cell", "train_off_policy", "train_q_cell",
+    "train_sac_cell",
 ]

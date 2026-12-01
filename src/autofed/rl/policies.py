@@ -41,9 +41,9 @@ from ..rules import TR93, PolicyRule
 from .config import normalised_to_rate, rate_to_normalised
 
 __all__ = [
-    "ACTION_SPEC", "OBS_DIM", "DeterministicPolicy", "LinearActorNet", "NonlinearActorNet", "ReferenceRule",
-    "PI_EDGES", "TabularQPolicy", "TrainedCell", "Y_EDGES", "ZLB_LEAK", "as_env_policy", "make_ddpg_actor", "make_sac_actor",
-    "obs_dim", "zero_lower_bound",
+    "ACTION_SPEC", "CRITIC_MIX_NODES", "INPUT_SCALE", "OBS_DIM", "TANH_SPAN", "DeterministicPolicy", "LinearActorNet",
+    "NonlinearActorNet", "PathCritic", "ReferenceRule", "PI_EDGES", "TabularQPolicy", "TrainedCell", "Y_EDGES",
+    "as_env_policy", "input_centre", "make_ddpg_actor", "make_sac_actor", "obs_dim", "rule_weights",
 ]
 
 #: Macro width of each observation specification: x1 = (y, pi), x2 = (y, y_lag, pi, pi_lag).
@@ -82,55 +82,205 @@ class ReferenceRule(nn.Module):
         return rate_to_normalised(rate, self.action_high).unsqueeze(-1).to(torch.float32)
 
 
-#: Slope of the actor output below the zero lower bound. H&T's ReLU has none, which leaves an actor that
-#: has drifted below the bound everywhere without a gradient; a small slope keeps one alive, and the
-#: environment's clip still makes the realised rate exactly zero.
-ZLB_LEAK: Final = 0.01
+#: Scale, in percentage points, by which the non-linear actor and the critic divide their centred
+#: inputs. A fixed affine map of the inputs is absorbed by the first-layer weights, so the function
+#: class of H&T's eq. 11 is unchanged; it only keeps the tanh units away from saturation.
+INPUT_SCALE: Final = 2.0
+#: Output weight, in percentage points, of the tanh unit that carries the starting rule of a new
+#: non-linear actor: the rule is reproduced closely within about half this distance of the neutral
+#: rate and flattens beyond it.
+TANH_SPAN: Final = 12.0
+#: Width of the critic layer that mixes the observation and action paths.
+CRITIC_MIX_NODES: Final = 16
 
 
-def zero_lower_bound(f: torch.Tensor) -> torch.Tensor:
-    """H&T (2021, eq. 12) ``i = max{f, 0}`` in normalised units, ``a = max{f, -1}``, with a leaky slope below."""
-    return torch.nn.functional.leaky_relu(f + 1.0, ZLB_LEAK) - 1.0
+def _layout(obs_dim: int) -> tuple[int, bool]:
+    """``(macro width, observes the lagged rate)`` of an observation of width ``obs_dim``.
+
+    Raises:
+        ValueError: If ``obs_dim`` is not the width of ``x1`` or ``x2``, with or without ``i_{t-1}``.
+    """
+    if obs_dim not in (2, 3, 4, 5):
+        raise ValueError(f"obs_dim must be 2, 3, 4 or 5 (x1 or x2, with or without the lagged rate), got {obs_dim!r}")
+    return (2 if obs_dim in (2, 3) else 4), obs_dim in (3, 5)
 
 
-class LinearActorNet(nn.Module):
-    """H&T (2021) linear actor, eq. 12-13: ``i = max{alpha_0 + beta' x, 0}``.
+def rule_weights(obs_dim: int, rule: PolicyRule = TR93) -> torch.Tensor:
+    """Slopes of ``rule`` in the layout of an observation, percentage points per percentage point.
 
-    The zero lower bound sits inside the actor, as in H&T eq. 12, through :func:`zero_lower_bound`; the
-    upper bound of the rate is left to the environment.
+    Under ``x1 = (y, pi)`` the slopes are ``(beta_y, beta_pi)``. Under ``x2 = (y, y_lag, pi, pi_lag)``
+    each response is split equally between the current value and its lag, so the cumulative response
+    is the rule's. A lagged rate, if observed, gets zero.
+
+    Example:
+        >>> rule_weights(2).tolist()
+        [0.5, 1.5]
+        >>> rule_weights(5).tolist()
+        [0.25, 0.25, 0.75, 0.75, 0.0]
+    """
+    macro, has_rate = _layout(obs_dim)
+    slopes = [rule.beta_y, rule.beta_pi] if macro == 2 else [rule.beta_y / 2, rule.beta_y / 2, rule.beta_pi / 2, rule.beta_pi / 2]
+    return torch.tensor(slopes + ([0.0] if has_rate else []), dtype=torch.float32)
+
+
+def input_centre(obs_dim: int, rule: PolicyRule = TR93) -> torch.Tensor:
+    """Target values of an observation: a closed gap, ``pi*``, and the neutral rate ``r* + pi*``.
+
+    Example:
+        >>> input_centre(3).tolist()
+        [0.0, 2.0, 4.0]
+    """
+    macro, has_rate = _layout(obs_dim)
+    centre = [0.0, rule.pi_star] if macro == 2 else [0.0, 0.0, rule.pi_star, rule.pi_star]
+    return torch.tensor(centre + ([rule.r_star + rule.pi_star] if has_rate else []), dtype=torch.float32)
+
+
+class _RateActor(nn.Module):
+    """Base of the DDPG actors: a policy rate in percent, returned as a normalised action.
+
+    The parameters are in policy-rate units, so a learning rate is a step in percentage points, as in
+    H&T. The rate is not bounded inside the actor (H&T's eq. 11 has no bound); the environment clips
+    it to ``[0, action_high]``, and the map to the action spec is affine, so the gradient is never cut.
     """
 
-    def __init__(self, obs_dim: int) -> None:
+    def __init__(self, action_high: float) -> None:
         super().__init__()
-        self.mu = nn.Linear(obs_dim, 1)
+        if not (math.isfinite(action_high) and action_high > 0.0):
+            raise ValueError(f"action_high must be finite and positive, got {action_high!r}")
+        self.action_high = float(action_high)
+
+    def rate(self, obs: torch.Tensor) -> torch.Tensor:
+        """Unclipped policy rate in percent, ``(..., obs_dim) -> (..., 1)``."""
+        raise NotImplementedError
 
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
-        return zero_lower_bound(self.mu(obs))
+        return self.rate(obs) * (2.0 / self.action_high) - 1.0
 
 
-class NonlinearActorNet(nn.Module):
-    """H&T (2021) non-linear actor, eq. 12-13: ``i = max{alpha_0 + sum_j delta_j tanh(beta_j' x + alpha_j), 0}``."""
+class LinearActorNet(_RateActor):
+    """H&T linear actor (eq. 11 with ``q = 1``): ``i = alpha_0 + beta' x`` on the raw observation.
 
-    def __init__(self, obs_dim: int, hidden_nodes: int) -> None:
-        super().__init__()
+    ``mu.bias`` is ``alpha_0`` and ``mu.weight`` holds the response coefficients, directly comparable
+    to H&T's Table 3. A new actor starts at ``rule`` (see :func:`rule_weights`), so that training
+    begins from a stabilising policy in the interior of the action range.
+
+    Args:
+        obs_dim: Width of the observation.
+        action_high: Upper bound of the policy rate the action is scaled by.
+        rule: Starting rule; TR93 by default.
+
+    Example:
+        >>> actor = LinearActorNet(2, 15.0)
+        >>> round(actor.rate(torch.tensor([[0.0, 2.0]])).item(), 6)   # TR93 at a closed gap and pi = 2
+        4.0
+    """
+
+    def __init__(self, obs_dim: int, action_high: float, *, rule: PolicyRule = TR93) -> None:
+        super().__init__(action_high)
+        self.mu = nn.Linear(obs_dim, 1)
+        with torch.no_grad():
+            self.mu.weight.copy_(rule_weights(obs_dim, rule).unsqueeze(0))
+            self.mu.bias.fill_(rule.alpha0)
+
+    def rate(self, obs: torch.Tensor) -> torch.Tensor:
+        return self.mu(obs)
+
+
+class NonlinearActorNet(_RateActor):
+    """H&T non-linear actor (eq. 11): ``i = alpha_0 + sum_j delta_j tanh(beta_j' x + alpha_j)``.
+
+    The tanh units read the observation centred on the targets and divided by :data:`INPUT_SCALE`. A
+    new actor reproduces ``rule`` around the targets: the first unit carries the rule's slopes with
+    output weight :data:`TANH_SPAN`, the other units start with a zero output weight, and ``alpha_0``
+    is the neutral rate ``r* + pi*``.
+
+    Args:
+        obs_dim: Width of the observation.
+        hidden_nodes: Number of tanh units ``q``.
+        action_high: Upper bound of the policy rate the action is scaled by.
+        rule: Starting rule; TR93 by default.
+
+    Raises:
+        ValueError: If ``hidden_nodes`` is not positive.
+    """
+
+    centre: torch.Tensor
+
+    def __init__(self, obs_dim: int, hidden_nodes: int, action_high: float, *, rule: PolicyRule = TR93) -> None:
+        super().__init__(action_high)
         if hidden_nodes < 1:
             raise ValueError(f"hidden_nodes must be positive, got {hidden_nodes}")
         self.hidden = nn.Linear(obs_dim, hidden_nodes)
         self.out = nn.Linear(hidden_nodes, 1)
+        self.register_buffer("centre", input_centre(obs_dim, rule))
+        with torch.no_grad():
+            self.hidden.weight[0].copy_(rule_weights(obs_dim, rule) * (INPUT_SCALE / TANH_SPAN))
+            self.hidden.bias[0].zero_()
+            self.out.weight.zero_()
+            self.out.weight[0, 0] = TANH_SPAN
+            self.out.bias.fill_(rule.r_star + rule.pi_star)
 
-    def forward(self, obs: torch.Tensor) -> torch.Tensor:
-        return zero_lower_bound(self.out(torch.tanh(self.hidden(obs))))
+    def rate(self, obs: torch.Tensor) -> torch.Tensor:
+        return self.out(torch.tanh(self.hidden((obs - self.centre) / INPUT_SCALE)))
 
 
-def make_ddpg_actor(obs_dim: int, policy_variant: str, actor_nodes: int) -> TensorDictModule:
+class PathCritic(nn.Module):
+    """DDPG critic in the layout of H&T's Table A.2, with a mixing layer after the two paths.
+
+    The observation and the action each pass through ``Linear(nodes) -> tanh -> Linear(nodes)``. H&T's
+    table joins the two paths with a single linear unit, which would make ``Q`` additively separable in
+    state and action, so that the action maximising it could not depend on the state. Here the joined
+    paths pass through ``Linear(mix_nodes) -> tanh -> Linear(1)`` instead. Weights are Glorot-initialised
+    as in H&T, and the observation is centred and scaled as in :class:`NonlinearActorNet`.
+
+    Args:
+        obs_dim: Width of the observation.
+        nodes: Nodes per path, the quantity H&T search over.
+        mix_nodes: Width of the mixing layer.
+        rule: Rule whose targets centre the observation.
+
+    Raises:
+        ValueError: If ``nodes`` or ``mix_nodes`` is not positive.
+    """
+
+    centre: torch.Tensor
+
+    def __init__(self, obs_dim: int, nodes: int, *, mix_nodes: int = CRITIC_MIX_NODES, rule: PolicyRule = TR93) -> None:
+        super().__init__()
+        if nodes < 1 or mix_nodes < 1:
+            raise ValueError(f"nodes and mix_nodes must be positive, got {nodes!r} and {mix_nodes!r}")
+        self.observation_path = nn.Sequential(nn.Linear(obs_dim, nodes), nn.Tanh(), nn.Linear(nodes, nodes))
+        self.action_path = nn.Sequential(nn.Linear(1, nodes), nn.Tanh(), nn.Linear(nodes, nodes))
+        self.common_path = nn.Sequential(nn.Linear(2 * nodes, mix_nodes), nn.Tanh(), nn.Linear(mix_nodes, 1))
+        self.register_buffer("centre", input_centre(obs_dim, rule))
+        for module in self.modules():
+            if isinstance(module, nn.Linear):
+                nn.init.xavier_uniform_(module.weight)
+                nn.init.zeros_(module.bias)
+
+    def forward(self, observation: torch.Tensor, action: torch.Tensor) -> torch.Tensor:
+        joined = torch.cat([self.observation_path((observation - self.centre) / INPUT_SCALE), self.action_path(action)], dim=-1)
+        return self.common_path(joined)
+
+
+def make_ddpg_actor(obs_dim: int, policy_variant: str, actor_nodes: int, action_high: float, *,
+                    rule: PolicyRule = TR93) -> TensorDictModule:
     """Deterministic actor of the requested variant, reading ``observation`` and writing ``action``.
+
+    Args:
+        obs_dim: Width of the observation.
+        policy_variant: ``"linear"`` or ``"nonlinear"``.
+        actor_nodes: Tanh units of the non-linear actor; ignored by the linear one.
+        action_high: Upper bound of the policy rate the action is scaled by.
+        rule: Rule the actor starts from.
 
     Raises:
         ValueError: If ``policy_variant`` is neither ``"linear"`` nor ``"nonlinear"``.
     """
     if policy_variant not in ("linear", "nonlinear"):
         raise ValueError(f"policy_variant must be 'linear' or 'nonlinear', got {policy_variant!r}")
-    net = LinearActorNet(obs_dim) if policy_variant == "linear" else NonlinearActorNet(obs_dim, actor_nodes)
+    net = (LinearActorNet(obs_dim, action_high, rule=rule) if policy_variant == "linear"
+           else NonlinearActorNet(obs_dim, actor_nodes, action_high, rule=rule))
     return TensorDictModule(net, in_keys=["observation"], out_keys=["action"])
 
 
@@ -167,9 +317,9 @@ class DeterministicPolicy(nn.Module):
 
 
 #: Interior bin edges of the output gap, percent: finer around the closed gap and the stopping band.
-Y_EDGES: Final[tuple[float, ...]] = (-4.0, -2.0, -1.0, -0.3, 0.3, 1.0, 2.0, 4.0)
+Y_EDGES: Final[tuple[float, ...]] = (-4.0, -2.0, -1.0, -0.2, 0.2, 1.0, 2.0, 4.0)
 #: Interior bin edges of inflation, percent: finer around the 2 percent target and its stopping band.
-PI_EDGES: Final[tuple[float, ...]] = (0.0, 1.0, 1.7, 2.3, 3.0, 4.0, 6.0)
+PI_EDGES: Final[tuple[float, ...]] = (0.0, 1.0, 1.8, 2.2, 3.0, 4.0, 6.0)
 
 
 class TabularQPolicy(nn.Module):
@@ -267,7 +417,7 @@ class TrainedCell:
         critic_nodes: Hidden size of the selected critic.
         actor_nodes: Hidden size of the selected actor.
         steady_state_reward: Selection statistic of the winning agent: the reward at the deterministic
-            closed-loop steady state (H&T 2021), ``-inf`` if the closed loop has none.
+            closed-loop steady state (H&T), ``-inf`` if the closed loop has none.
         policy: Deterministic observation-to-normalised-action module of the selected agent.
         action_high: Upper bound of the policy rate the action is scaled by.
         training_rewards: Undiscounted return of every training episode, in order.

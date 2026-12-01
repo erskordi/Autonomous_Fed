@@ -52,8 +52,8 @@
       "number": 2,
       "label": "Figure 7.2",
       "slug": "reference_paths_svar",
-      "title": "Reference rules simulated in the SVAR economy",
-      "note": "Simulated from the first two estimation-window quarters under freshly drawn shocks; every rule faces the same shocks. Not a historical counterfactual: the Actual line shares only its first two quarters with the simulations.",
+      "title": "Reference rules in the SVAR economy: historical counterfactual",
+      "note": "Historical counterfactual (H&T, Section 3.3): from the first two estimation-window quarters the economy is run forward under its own estimated shocks with the policy rate set by each rule. The Actual line is the outcome of the same shocks under the realised policy rate.",
       "file": "fig_07_02_reference_paths_svar.png"
     },
     {
@@ -61,8 +61,8 @@
       "number": 3,
       "label": "Figure 7.3",
       "slug": "reference_paths_tvp_svar_sv",
-      "title": "Reference rules simulated in the TVP-SVAR-SV economy",
-      "note": "Simulated from the first two estimation-window quarters under freshly drawn shocks; every rule faces the same shocks. Not a historical counterfactual: the Actual line shares only its first two quarters with the simulations.",
+      "title": "Reference rules in the TVP-SVAR-SV economy: historical counterfactual",
+      "note": "Historical counterfactual (H&T, Section 3.3): from the first two estimation-window quarters the economy is run forward under its own estimated shocks with the policy rate set by each rule. The Actual line is the outcome of the same shocks under the realised policy rate.",
       "file": "fig_07_03_reference_paths_tvp_svar_sv.png"
     },
     {
@@ -70,8 +70,8 @@
       "number": 4,
       "label": "Figure 7.4",
       "slug": "reference_paths_narx",
-      "title": "Reference rules simulated in the NARX economy",
-      "note": "Simulated from the first two estimation-window quarters under freshly drawn shocks; every rule faces the same shocks. Not a historical counterfactual: the Actual line shares only its first two quarters with the simulations.",
+      "title": "Reference rules in the NARX economy: historical counterfactual",
+      "note": "Historical counterfactual (H&T, Section 3.3): from the first two estimation-window quarters the economy is run forward under its own estimated shocks with the policy rate set by each rule. The Actual line is the outcome of the same shocks under the realised policy rate.",
       "file": "fig_07_04_reference_paths_narx.png"
     },
     {
@@ -79,8 +79,8 @@
       "number": 5,
       "label": "Figure 7.5",
       "slug": "reference_paths_nssm",
-      "title": "Reference rules simulated in the NSSM economy",
-      "note": "Simulated from the first two estimation-window quarters under freshly drawn shocks; every rule faces the same shocks. Not a historical counterfactual: the Actual line shares only its first two quarters with the simulations.",
+      "title": "Reference rules in the NSSM economy: historical counterfactual",
+      "note": "Historical counterfactual (H&T, Section 3.3): from the first two estimation-window quarters the economy is run forward under its own estimated shocks with the policy rate set by each rule. The Actual line is the outcome of the same shocks under the realised policy rate.",
       "file": "fig_07_05_reference_paths_nssm.png"
     },
     {
@@ -89,7 +89,7 @@
       "label": "Table 7.5",
       "slug": "reference_loss",
       "title": "Loss decomposition of the reference rules in each economy",
-      "note": "Mean squared deviations over the simulated quarters; Loss weights them as the reward does. Penalty is the mean footnote-13 term, so Loss + Penalty is minus the mean reward. The Actual row is the same statistic on the realised data and is a reference level, not a like-for-like comparison.",
+      "note": "Mean squared deviations over the counterfactual quarters; Loss weights them as the reward does (H&T, Table 4). Penalty is the mean footnote-7 term, so Loss + Penalty is minus the mean reward. The Actual row is the same statistic on the realised data, the outcome of the same shocks under the realised policy rate.",
       "file": "tab_07_05_reference_loss.png"
     }
   ]

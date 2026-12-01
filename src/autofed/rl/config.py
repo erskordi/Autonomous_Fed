@@ -43,16 +43,17 @@ class RLConfig:
 
     Attributes:
         pi_star: Inflation target, percent.
-        omega_pi: Reward weight on squared inflation deviations (H&T 2021, eq. 16).
+        omega_pi: Reward weight on squared inflation deviations (H&T, eq. 14).
         omega_y: Reward weight on the squared output gap.
-        omega_di: Sack-Wieland (2000) weight on squared policy-rate changes; ``0`` gives H&T's reward.
+        omega_di: Sack-Wieland (2000) weight on squared policy-rate changes. The default ``0`` is H&T's
+            reward; a positive weight is an extension of it and puts ``i_{t-1}`` in the observation.
         gamma: Discount factor.
-        t_max: Episode length at which an episode is truncated, in quarters.
+        t_max: Episode length at which an episode is truncated, in quarters (H&T: ``T = 12``).
         action_high: Upper bound of the policy rate, percent; the lower bound is zero.
-        penalty_band: Absolute deviation beyond which the H&T footnote-13 penalty applies.
+        penalty_band: Absolute deviation beyond which the H&T footnote-7 penalty applies.
         penalty_weight: Weight of that penalty.
-        stop_pi_band: Half-width of the inflation stopping band.
-        stop_y_band: Half-width of the output-gap stopping band.
+        stop_pi_band: Half-width of the inflation stopping band (H&T: 0.2).
+        stop_y_band: Half-width of the output-gap stopping band (H&T: 0.2).
         macro_clamp_pi: Safety clamp on ``|pi - pi_star|``; ``inf`` disables it.
         macro_clamp_y: Safety clamp on ``|y|``; ``inf`` disables it.
         observe_lagged_rate: Append ``i_{t-1}`` to the policy observation, so the smoothing term of the
@@ -61,9 +62,10 @@ class RLConfig:
         economies: Economies the algorithm notebooks train in; notebook 07 sets this to the economies
             that pass the transmission check.
         transmission_horizon: Quarters over which the transmission check holds the rate up.
-        select_er_es_min: Agent-selection threshold on episode reward per step (H&T 2021: -4).
-        total_timesteps: Environment frames per training run.
-        critic_node_grid: Critic hidden sizes searched by DDPG.
+        select_er_es_min: Agent-selection threshold on episode reward per step (H&T: -4).
+        total_timesteps: Environment frames per training run; the default is H&T's 500 episodes of at
+            most ``t_max`` quarters.
+        critic_node_grid: Nodes per path of the DDPG critic, searched over.
         actor_node_grid: Actor hidden sizes searched by the non-linear DDPG actor.
         ss_horizon: Quarters the deterministic closed loop is run to find its steady state.
         ss_tol: Largest quarter-to-quarter change, in percentage points, still counted as converged.
@@ -71,11 +73,14 @@ class RLConfig:
         candidate_save_every: Keep every n-th qualifying episode's checkpoint.
         q_episodes: Episodes of tabular Q-learning.
         num_envs: Parallel copies of the economy per training run.
-        learning_starts: Frames of uniformly random actions before updates begin.
+        learning_starts: Frames collected with the behaviour policy before updates begin; one
+            minibatch by default.
         batch_size: Replay minibatch size.
-        tau: Polyak coefficient of the target networks.
-        ddpg_lr: Adam learning rate of the DDPG actor and critic.
-        ddpg_noise_sigma: Gaussian exploration noise, in normalised action units.
+        tau: Polyak coefficient of the target networks (H&T: 0.001).
+        ddpg_lr: Adam learning rate of the DDPG actor and critic (H&T: 0.000025). The actor's parameters
+            are in policy-rate units, so this is a step in percentage points.
+        ddpg_noise_sigma: Innovation standard deviation of the Ornstein-Uhlenbeck exploration noise, in
+            percentage points of the policy rate (H&T: 1).
         sac_lr: Adam learning rate of the SAC actor, critics and entropy coefficient.
         sac_hidden: Hidden layer sizes of the SAC actor and critics.
         q_alpha: Initial Q-learning step size; the step on a pair visited ``n`` times is
@@ -90,21 +95,21 @@ class RLConfig:
     pi_star: float = 2.0
     omega_pi: float = 0.5
     omega_y: float = 0.5
-    omega_di: float = 0.5
+    omega_di: float = 0.0
     gamma: float = 0.99
-    t_max: int = 50
+    t_max: int = 12
     action_high: float = 15.0
     penalty_band: float = 2.0
     penalty_weight: float = 10.0
-    stop_pi_band: float = 0.3
-    stop_y_band: float = 0.3
+    stop_pi_band: float = 0.2
+    stop_y_band: float = 0.2
     macro_clamp_pi: float = 10.0
     macro_clamp_y: float = 10.0
     observe_lagged_rate: bool = True
     economies: tuple[str, ...] = ("SVAR", "TVP-SVAR-SV", "NARX", "NSSM")
     transmission_horizon: int = 20
     select_er_es_min: float = -4.0
-    total_timesteps: int = 12_500
+    total_timesteps: int = 6_000
     critic_node_grid: tuple[int, ...] = (1, 2)
     actor_node_grid: tuple[int, ...] = (1, 4, 8, 10)
     ss_horizon: int = 800
@@ -113,11 +118,11 @@ class RLConfig:
     candidate_save_every: int = 1
     q_episodes: int = 20_000
     num_envs: int = 1
-    learning_starts: int = 500
+    learning_starts: int = 64
     batch_size: int = 64
-    tau: float = 0.005
-    ddpg_lr: float = 1e-3
-    ddpg_noise_sigma: float = 0.3
+    tau: float = 0.001
+    ddpg_lr: float = 2.5e-5
+    ddpg_noise_sigma: float = 1.0
     sac_lr: float = 3e-4
     sac_hidden: tuple[int, int] = (64, 64)
     q_alpha: float = 0.5
@@ -141,6 +146,12 @@ class RLConfig:
             raise ValueError("ss_horizon, ss_tol, eval_episodes and transmission_horizon must be positive")
         if self.q_alpha <= 0 or self.q_alpha_decay < 0 or self.candidate_save_every < 1:
             raise ValueError("q_alpha and candidate_save_every must be positive, q_alpha_decay non-negative")
+        if self.learning_starts < 0 or self.batch_size < 1 or not 0.0 < self.tau <= 1.0:
+            raise ValueError("learning_starts must be non-negative, batch_size positive and tau in (0, 1]")
+        if self.ddpg_lr <= 0 or self.sac_lr <= 0 or self.ddpg_noise_sigma < 0:
+            raise ValueError("learning rates must be positive and ddpg_noise_sigma non-negative")
+        if min(self.stop_pi_band, self.stop_y_band, self.penalty_band) <= 0 or self.omega_di < 0:
+            raise ValueError("stopping and penalty bands must be positive and omega_di non-negative")
 
     @property
     def observes_rate(self) -> bool:
@@ -177,7 +188,7 @@ class RLConfig:
 
 
 def cb_penalty(config: RLConfig, pi_next: torch.Tensor, y_next: torch.Tensor) -> torch.Tensor:
-    """The H&T (2021, fn. 13) penalty, element-wise and non-negative.
+    """The H&T penalty (fn. 7; fn. 13 of the 2021 version), element-wise and non-negative.
 
     ``penalty_weight * dev^2`` for each of ``pi - pi*`` and ``y`` whose absolute deviation exceeds
     ``penalty_band``; the term is discontinuous at the band edge by construction.
@@ -192,10 +203,10 @@ def cb_penalty(config: RLConfig, pi_next: torch.Tensor, y_next: torch.Tensor) ->
 
 def cb_reward(config: RLConfig, pi_next: torch.Tensor, y_next: torch.Tensor, rate: torch.Tensor,
               rate_prev: torch.Tensor) -> torch.Tensor:
-    """Central-bank reward, element-wise: H&T (2021, eq. 16 and fn. 13) plus Sack-Wieland smoothing.
+    """Central-bank reward, element-wise: H&T (eq. 14 and fn. 7), optionally with Sack-Wieland smoothing.
 
     ``r = -omega_pi (pi - pi*)^2 - omega_y y^2 - omega_di (i_t - i_{t-1})^2 - penalty``, with the
-    penalty of :func:`cb_penalty`.
+    penalty of :func:`cb_penalty`. With the default ``omega_di = 0`` this is H&T's reward exactly.
     """
     dev_pi = pi_next - config.pi_star
     base = -config.omega_pi * dev_pi**2 - config.omega_y * y_next**2 - config.omega_di * (rate - rate_prev) ** 2

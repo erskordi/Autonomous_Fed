@@ -37,18 +37,38 @@ from tensordict.nn import TensorDictSequential
 from torchrl.collectors import Collector
 from torchrl.data import LazyTensorStorage, RandomSampler, TensorDictReplayBuffer
 from torchrl.envs import EnvBase
-from torchrl.modules import MLP, AdditiveGaussianModule, ValueOperator
+from torchrl.modules import MLP, OrnsteinUhlenbeckProcessModule, ValueOperator
 from torchrl.objectives import DDPGLoss, SACLoss, SoftUpdate, ValueEstimators
 
 from .config import RLConfig
 from .lab import PolicyLab
-from .policies import ACTION_SPEC, OBS_DIM, DeterministicPolicy, TabularQPolicy, TrainedCell, make_ddpg_actor, make_sac_actor, obs_dim
+from .policies import (
+    ACTION_SPEC,
+    OBS_DIM,
+    DeterministicPolicy,
+    PathCritic,
+    TabularQPolicy,
+    TrainedCell,
+    make_ddpg_actor,
+    make_sac_actor,
+    obs_dim,
+)
 from .transitions import ENV_DEVICE
 
 __all__ = [
-    "AgentCandidate", "EpisodeTracker", "OffPolicyAgent", "build_ddpg_agent", "build_sac_agent",
-    "select_best_candidate", "train_ddpg_cell", "train_off_policy", "train_q_cell", "train_sac_cell",
+    "GRADIENT_THRESHOLD", "OU_MEAN_ATTRACTION", "SATURATION_LIMIT", "AgentCandidate", "EpisodeTracker", "OffPolicyAgent",
+    "build_ddpg_agent", "build_sac_agent", "select_best_candidate", "train_ddpg_cell", "train_off_policy", "train_q_cell",
+    "train_sac_cell",
 ]
+
+#: Mean-attraction constant of the Ornstein-Uhlenbeck exploration noise per quarter (the default of the
+#: toolbox H&T use; they change only the noise variance).
+OU_MEAN_ATTRACTION: Final = 0.15
+#: Largest gradient norm of the DDPG actor and of the critic per update (H&T, Table A.2).
+GRADIENT_THRESHOLD: Final = 1.0
+#: A saved agent is not eligible for selection if it sets the rate at a bound in more than this share of
+#: the training quarters: such a policy does not react to the states the economy visited.
+SATURATION_LIMIT: Final = 0.5
 
 _REPLAY_KEYS: Final = ("observation", "action", ("next", "observation"), ("next", "reward"), ("next", "done"),
                        ("next", "terminated"))
@@ -65,13 +85,14 @@ class AgentCandidate:
 
 
 class EpisodeTracker:
-    """H&T (2021, pp. 13-14) agent-selection bookkeeping over a stream of collected frames.
+    """H&T (Appendix A, agent selection criteria) bookkeeping over a stream of collected frames.
 
     Reads the episode return and length that the ``RewardSum`` and ``StepCounter`` transforms attach
     to every frame, and checkpoints the actor on every n-th episode that (i) ended in the stopping
-    band before the truncation horizon, ``1 < ES < t_max``, and (ii) had a reward per step above the
-    selection threshold, ``ER / ES > select_er_es_min``. Episodes collected before learning starts
-    are counted but never checkpointed: the actor has not been updated yet.
+    band after more than one step, ``1 < ES <= t_max`` (H&T's ``1 < ES < 13`` with ``T = 12``), and
+    (ii) had a reward per step above the selection threshold, ``ER / ES > select_er_es_min``. An
+    episode cut off at ``t_max`` outside the band never qualifies. Episodes collected before learning
+    starts are counted but never checkpointed: the actor has not been updated yet.
 
     Args:
         actor: Module whose ``state_dict`` is checkpointed.
@@ -96,7 +117,7 @@ class EpisodeTracker:
         terminated = frames["next", "terminated"].reshape(-1)[done].tolist()
         for ER, ES, reached_band in zip(returns, lengths, terminated):
             self.episode_rewards.append(float(ER))
-            if not checkpoint or not reached_band or not (1 < ES < cfg.t_max) or ER / ES <= cfg.select_er_es_min:
+            if not checkpoint or not reached_band or not (1 < ES <= cfg.t_max) or ER / ES <= cfg.select_er_es_min:
                 continue
             self._qualifying_seen += 1
             if self._qualifying_seen % cfg.candidate_save_every == 0:
@@ -116,6 +137,7 @@ class OffPolicyAgent:
         loss_keys: Loss terms to sum and back-propagate.
         optimisers: One optimiser per parameter group.
         target_updater: Polyak updater of the target networks.
+        max_grad_norm: Gradient-norm threshold applied to each parameter group; ``None`` for no clipping.
     """
 
     actor: nn.Module
@@ -124,20 +146,26 @@ class OffPolicyAgent:
     loss_keys: tuple[str, ...]
     optimisers: list[torch.optim.Optimizer]
     target_updater: SoftUpdate
+    max_grad_norm: Optional[float] = None
 
 
 def build_ddpg_agent(obs_dim: int, policy_variant: str, actor_nodes: int, critic_nodes: int,
                      config: RLConfig) -> OffPolicyAgent:
-    """DDPG: unsquashed actor, single-hidden-layer ReLU critic, target copies of both, Gaussian exploration."""
-    actor = make_ddpg_actor(obs_dim, policy_variant, actor_nodes)
-    critic = ValueOperator(
-        MLP(in_features=obs_dim + 1, out_features=1, num_cells=[critic_nodes], activation_class=nn.ReLU),
-        in_keys=["observation", "action"],
-    )
+    """DDPG in H&T's set-up: a rate-unit actor started at TR93, a two-path tanh critic, target copies of both.
+
+    Exploration adds Ornstein-Uhlenbeck noise to the actor's rate: ``n_t = (1 - theta) n_{t-1} + sigma e_t``
+    with ``theta`` = :data:`OU_MEAN_ATTRACTION` and ``sigma = config.ddpg_noise_sigma`` percentage points,
+    restarted at zero with every episode and without annealing. The noisy rate is projected onto the
+    action range. Both networks are updated with Adam at ``config.ddpg_lr`` under the gradient threshold
+    :data:`GRADIENT_THRESHOLD`.
+    """
+    actor = make_ddpg_actor(obs_dim, policy_variant, actor_nodes, config.action_high)
+    critic = ValueOperator(PathCritic(obs_dim, critic_nodes), in_keys=["observation", "action"])
     loss_module = DDPGLoss(actor_network=actor, value_network=critic, loss_function="l2", delay_actor=True, delay_value=True)
     loss_module.make_value_estimator(ValueEstimators.TD0, gamma=config.gamma)
-    noise = AdditiveGaussianModule(spec=ACTION_SPEC, sigma_init=config.ddpg_noise_sigma, sigma_end=config.ddpg_noise_sigma,
-                                   annealing_num_steps=1)
+    sigma = config.ddpg_noise_sigma * 2.0 / config.action_high            # percentage points to action units
+    noise = OrnsteinUhlenbeckProcessModule(spec=ACTION_SPEC, eps_init=1.0, eps_end=1.0, annealing_num_steps=1,
+                                           theta=OU_MEAN_ATTRACTION, mu=0.0, sigma=sigma, dt=1.0, sigma_min=None)
     return OffPolicyAgent(
         actor=actor, behaviour=TensorDictSequential(actor, noise), loss_module=loss_module,
         loss_keys=("loss_actor", "loss_value"),
@@ -146,6 +174,7 @@ def build_ddpg_agent(obs_dim: int, policy_variant: str, actor_nodes: int, critic
             torch.optim.Adam(list(loss_module.value_network_params.flatten_keys().values()), lr=config.ddpg_lr),
         ],
         target_updater=SoftUpdate(loss_module, tau=config.tau),
+        max_grad_norm=GRADIENT_THRESHOLD,
     )
 
 
@@ -173,15 +202,16 @@ def build_sac_agent(obs_dim: int, config: RLConfig) -> OffPolicyAgent:
 def train_off_policy(agent: OffPolicyAgent, env: EnvBase, config: RLConfig) -> EpisodeTracker:
     """Collect, store and update for ``total_timesteps`` frames; return the episode bookkeeping.
 
-    A TorchRL ``Collector`` steps the environment with the behaviour policy (uniformly random actions
-    for the first ``learning_starts`` frames). Every frame goes into a replay buffer, and after the
-    warm-up each collected frame is followed by one gradient step on a uniformly sampled minibatch
-    and one Polyak update of the target networks.
+    A TorchRL ``Collector`` steps the environment with the behaviour policy from the first frame;
+    there are no uniformly random actions. Every frame goes into a replay buffer, and once
+    ``learning_starts`` frames are in it each collected frame is followed by one gradient step on a
+    uniformly sampled minibatch (clipped to ``agent.max_grad_norm`` per parameter group, if set) and
+    one Polyak update of the target networks.
     """
     tracker = EpisodeTracker(agent.actor, config)
     num_envs = int(env.batch_size.numel())
     collector = Collector(env, agent.behaviour, frames_per_batch=num_envs, total_frames=config.total_timesteps,
-                          init_random_frames=config.learning_starts, device=ENV_DEVICE)
+                          init_random_frames=0, device=ENV_DEVICE)
     buffer = TensorDictReplayBuffer(storage=LazyTensorStorage(config.total_timesteps + num_envs),
                                     sampler=RandomSampler(), batch_size=config.batch_size)
     collected = 0
@@ -199,6 +229,9 @@ def train_off_policy(agent: OffPolicyAgent, env: EnvBase, config: RLConfig) -> E
                     optimiser.zero_grad(set_to_none=True)
                 sum(losses[key] for key in agent.loss_keys).backward()
                 for optimiser in agent.optimisers:
+                    if agent.max_grad_norm is not None:
+                        for group in optimiser.param_groups:
+                            nn.utils.clip_grad_norm_(group["params"], agent.max_grad_norm)
                     optimiser.step()
                 agent.target_updater.step()
     finally:
@@ -208,16 +241,22 @@ def train_off_policy(agent: OffPolicyAgent, env: EnvBase, config: RLConfig) -> E
 
 def select_best_candidate(lab: PolicyLab, actor: nn.Module, policy: nn.Module, candidates: list[AgentCandidate],
                           env_name: str, *, observation_lag: bool) -> tuple[Optional[AgentCandidate], float]:
-    """Load the candidate with the highest steady-state reward (H&T 2021) into ``actor``.
+    """Load the eligible candidate with the highest steady-state reward (H&T) into ``actor``.
+
+    A candidate that sets the rate at a bound in more than :data:`SATURATION_LIMIT` of the training
+    quarters is not eligible: a policy pinned at zero can have a steady state, but it is not a reaction
+    function.
 
     Returns:
-        ``(candidate, reward)``; ``(None, -inf)`` if there were no candidates or none has a closed-loop
-        steady state, in which case the actor keeps its final weights.
+        ``(candidate, reward)``; ``(None, -inf)`` if there were no eligible candidates or none has a
+        closed-loop steady state, in which case the actor keeps its final weights.
     """
     final_state = copy.deepcopy(actor.state_dict())
     best_reward, best = -math.inf, None
     for candidate in candidates:
         actor.load_state_dict(candidate.state_dict)
+        if lab.saturation(policy, observation_lag=observation_lag) > SATURATION_LIMIT:
+            continue
         reward = lab.steady_state_reward(policy, env_name, observation_lag=observation_lag)
         if reward > best_reward:
             best_reward, best = reward, candidate

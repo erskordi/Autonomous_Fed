@@ -8,7 +8,7 @@
       "label": "Table 10.1",
       "slug": "trained_cells",
       "title": "Q-learning cells",
-      "note": "State grid 9 x 8 over (y, pi), interior edges (-4.0, -2.0, -1.0, -0.3, 0.3, 1.0, 2.0, 4.0) and (0.0, 1.0, 1.7, 2.3, 3.0, 4.0, 6.0); 31 rates from 0 to 15 percent. The table has 2232 entries. SS reward: reward at the deterministic closed-loop steady state of the greedy policy; Eval reward: mean per-step reward over 50 stochastic episodes.",
+      "note": "State grid 9 x 8 over (y, pi), interior edges (-4.0, -2.0, -1.0, -0.2, 0.2, 1.0, 2.0, 4.0) and (0.0, 1.0, 1.8, 2.2, 3.0, 4.0, 6.0); 31 rates from 0 to 15 percent. The table has 2232 entries. SS reward: reward at the deterministic closed-loop steady state of the greedy policy; Eval reward: mean per-step reward over 50 stochastic episodes.",
       "file": "tab_10_01_trained_cells.png"
     },
     {
@@ -44,7 +44,7 @@
       "label": "Figure 10.3",
       "slug": "simulated_paths_svar",
       "title": "Q-learning policies and the reference rules in the SVAR economy",
-      "note": "Simulated from the first two estimation-window quarters under freshly drawn shocks; every policy faces the same shocks within an economy. Not a historical counterfactual: the Actual line shares only its first two quarters with the simulations.",
+      "note": "Historical counterfactual (H&T, Section 3.3): from the first two estimation-window quarters the economy is run forward under its own estimated shocks with the policy rate set by each policy. The Actual line is the outcome of the same shocks under the realised policy rate.",
       "file": "fig_10_03_simulated_paths_svar.png"
     },
     {
@@ -53,7 +53,7 @@
       "label": "Figure 10.4",
       "slug": "simulated_paths_narx",
       "title": "Q-learning policies and the reference rules in the NARX economy",
-      "note": "Simulated from the first two estimation-window quarters under freshly drawn shocks; every policy faces the same shocks within an economy. Not a historical counterfactual: the Actual line shares only its first two quarters with the simulations.",
+      "note": "Historical counterfactual (H&T, Section 3.3): from the first two estimation-window quarters the economy is run forward under its own estimated shocks with the policy rate set by each policy. The Actual line is the outcome of the same shocks under the realised policy rate.",
       "file": "fig_10_04_simulated_paths_narx.png"
     },
     {
@@ -62,7 +62,7 @@
       "label": "Table 10.3",
       "slug": "loss_decomposition",
       "title": "Loss decomposition of the simulated paths: Q-learning and the reference rules",
-      "note": "Mean squared deviations over the simulated quarters; Loss weights them as the reward does. Penalty is the mean footnote-13 term, so Loss + Penalty is minus the mean reward. The Actual row is the same statistic on the realised data and is a reference level, not a like-for-like comparison.",
+      "note": "Mean squared deviations over the counterfactual quarters; Loss weights them as the reward does (H&T, Table 4). Penalty is the mean footnote-7 term, so Loss + Penalty is minus the mean reward. The Actual row is the same statistic on the realised data, the outcome of the same shocks under the realised policy rate.",
       "file": "tab_10_03_loss_decomposition.png"
     }
   ]

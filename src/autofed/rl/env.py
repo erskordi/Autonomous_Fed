@@ -78,22 +78,33 @@ class MonetaryEnv(EnvBase):
         noise_scale: Multiplier on the standard-normal shocks; ``0`` gives the deterministic economy.
         seed: Seed of the environment's own shock and initial-state generator; the configured seed
             when omitted.
+        shock_path: ``(H, 2)`` standardised innovations (output gap, inflation) to replay in order
+            instead of drawing them: step ``k`` after a reset uses row ``k``, and zeros once the path
+            is exhausted. ``noise_scale`` does not apply to it. Needs ``init_state`` and a single
+            environment, because the position in the path is kept on the environment.
 
     Raises:
-        ValueError: If ``num_envs`` is not positive, ``noise_scale`` is negative or ``data`` is not
-            ``(T >= 3, 3)``.
+        ValueError: If ``num_envs`` is not positive, ``noise_scale`` is negative, ``data`` is not
+            ``(T >= 3, 3)``, or ``shock_path`` is malformed or given without ``init_state`` or with
+            several environments.
         KeyError: If ``init_state`` lacks a key.
     """
 
     def __init__(self, transition: Transition, data: torch.Tensor, config: RLConfig, *, observation_lag: bool = False,
                  observe_rate: Optional[bool] = None, num_envs: int = 1, init_state: Optional[dict[str, float]] = None,
-                 terminate_in_band: bool = True, noise_scale: float = 1.0, seed: Optional[int] = None) -> None:
+                 terminate_in_band: bool = True, noise_scale: float = 1.0, seed: Optional[int] = None,
+                 shock_path: Optional[torch.Tensor] = None) -> None:
         if num_envs < 1:
             raise ValueError(f"num_envs must be positive, got {num_envs}")
         if data.ndim != 2 or data.shape[1] != 3 or data.shape[0] < 3:
             raise ValueError(f"data must have shape (T >= 3, 3), got {tuple(data.shape)}")
         if not (math.isfinite(noise_scale) and noise_scale >= 0.0):
             raise ValueError(f"noise_scale must be finite and non-negative, got {noise_scale!r}")
+        if shock_path is not None:
+            if shock_path.ndim != 2 or shock_path.shape[1] != 2 or not bool(torch.isfinite(shock_path).all()):
+                raise ValueError(f"shock_path must be a finite (H, 2) tensor, got shape {tuple(shock_path.shape)}")
+            if num_envs != 1 or init_state is None:
+                raise ValueError("shock_path needs a single environment and an init_state to replay from")
         super().__init__(device=ENV_DEVICE, batch_size=torch.Size([num_envs]))
         self.transition = transition
         self.config = config
@@ -102,6 +113,8 @@ class MonetaryEnv(EnvBase):
         self.terminate_in_band = bool(terminate_in_band)
         self.noise_scale = float(noise_scale)
         self._data = data.to(dtype=ENV_DTYPE, device=ENV_DEVICE)
+        self._shock_path = None if shock_path is None else shock_path.to(dtype=ENV_DTYPE, device=ENV_DEVICE).clone()
+        self._cursor = 0
         self._init_lags: Optional[torch.Tensor] = None
         self._init_index: Optional[int] = None
         if init_state is not None:
@@ -155,6 +168,7 @@ class MonetaryEnv(EnvBase):
     def _reset(self, tensordict: Optional[TensorDictBase] = None, **kwargs: Any) -> TensorDictBase:
         """A full batch is always returned; TorchRL keeps only the rows flagged in ``"_reset"``."""
         bs = self.batch_size
+        self._cursor = 0
         if self._init_lags is not None:
             lags = self._init_lags.expand(*bs, -1).clone()
             idx = torch.full(tuple(bs), int(self._init_index or 0), dtype=torch.long)
@@ -183,7 +197,7 @@ class MonetaryEnv(EnvBase):
         rate_prev = lags[..., 4]
         # The rate chosen now is next quarter's first lag; the previous rate becomes its second lag.
         state = torch.stack([lags[..., 0], lags[..., 1], lags[..., 2], lags[..., 3], rate, rate_prev], dim=-1)
-        eps = self.noise_scale * torch.randn(*bs, 2, generator=self._rng, dtype=ENV_DTYPE)
+        eps = self._next_shock()
         y_new, pi_new, hidden = self.transition(state, eps, tensordict.get("hidden", None))
 
         pi_new = pi_new.clamp(cfg.pi_star - cfg.macro_clamp_pi, cfg.pi_star + cfg.macro_clamp_pi)
@@ -203,6 +217,16 @@ class MonetaryEnv(EnvBase):
         if hidden is not None:
             out.set("hidden", hidden)
         return out
+
+    def _next_shock(self) -> torch.Tensor:
+        """Innovations of the coming quarter, ``(N, 2)``: drawn, or the next row of the replayed path."""
+        bs = self.batch_size
+        if self._shock_path is None:
+            return self.noise_scale * torch.randn(*bs, 2, generator=self._rng, dtype=ENV_DTYPE)
+        row = (self._shock_path[self._cursor] if self._cursor < self._shock_path.shape[0]
+               else torch.zeros(2, dtype=ENV_DTYPE, device=ENV_DEVICE))
+        self._cursor += 1
+        return row.expand(*bs, 2).clone()
 
     def _set_seed(self, seed: Optional[int]) -> None:
         if seed is not None:

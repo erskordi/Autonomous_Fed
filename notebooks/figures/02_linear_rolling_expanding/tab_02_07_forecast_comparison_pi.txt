@@ -1,14 +1,14 @@
                               Forecast Comparison
 ================================================================================
 Origins:                            77  Horizon:                             1
-Mean differential:            +0.04044
+Mean differential:            +0.03989
 --------------------------------------------------------------------------------
 test                              statistic   p-value
-Diebold-Mariano                      1.2629    0.2066
-Harvey-Leybourne-Newbold             1.2547    0.2134
-Giacomini-White (conditional)        1.6391    0.4406
+Diebold-Mariano                      1.2428    0.2139
+Harvey-Leybourne-Newbold             1.2347    0.2207
+Giacomini-White (conditional)        1.5996    0.4494
 ================================================================================
-Mean loss differential +0.04044: the sign favors forecaster B (losses are
+Mean loss differential +0.03989: the sign favors forecaster B (losses are
 negatively oriented).
 The HLN row is the DM statistic with the small-sample correction, referred to a
 t distribution; in short evaluation windows it is the number to trust.
