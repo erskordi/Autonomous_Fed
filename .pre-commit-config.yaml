@@ -1,4 +1,14 @@
-exclude: ^assets/
+# Install the git hooks once per clone:  uvx pre-commit install
+# Run every commit-stage hook by hand:   uvx pre-commit run --all-files
+# Run the push-stage hook (the tests):   uvx pre-commit run --all-files --hook-stage pre-push
+minimum_pre_commit_version: "3.2.0"
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+# Generated or third-party content that the hooks must not rewrite: the notebooks
+# regenerate their artifacts and exhibits on every run, and uv owns the lock file.
+exclude: ^(assets/|notebooks/(artifacts|figures|documents|logs|archive)/|references/papers/|uv\.lock$)
+
 repos:
   - repo: local
     hooks:
@@ -18,20 +28,47 @@ repos:
         name: mypy
         entry: uv run mypy src
         language: system
+        types_or: [python, pyi]
         pass_filenames: false # whole-package view, not per-changed-file
         require_serial: true
+      - id: bandit
+        name: bandit (medium severity and above)
+        entry: uv run bandit -c pyproject.toml -r src -ll -q
+        language: system
+        types: [python]
+        pass_filenames: false
+        require_serial: true
+      - id: uv-lock
+        name: uv.lock matches pyproject.toml
+        entry: uv lock --check
+        language: system
+        files: ^(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: pytest
+        name: pytest
+        entry: uv run pytest -q
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
+      - id: mixed-line-ending
       - id: check-toml
       - id: check-yaml
+      - id: check-json
+        exclude: \.ipynb$
+      - id: check-merge-conflict
+      - id: check-case-conflict
       - id: check-added-large-files
+      - id: debug-statements
+      - id: detect-private-key
 
   - repo: https://github.com/pre-commit/mirrors-prettier
     rev: v4.0.0-alpha.8
     hooks:
       - id: prettier
-        exclude: ^conda-forge/meta\.yaml$

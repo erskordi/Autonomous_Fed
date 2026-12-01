@@ -55,7 +55,7 @@ notebooks = ["jupyterlab", "ipykernel", "nbconvert[webpdf]"]
 [project.urls]
 Repository = "https://github.com/erskordi/Autonomous_Fed"
 Issues     = "https://github.com/erskordi/Autonomous_Fed/issues"
-Changelog  = "https://github.com/erskordi/Autonomous_Fed/blob/main/CHANGELOG.md"
+Changelog  = "https://github.com/erskordi/Autonomous_Fed/blob/src/CHANGELOG.md"
 
 # ── Composable dependency groups ─────────────────────────────────────────────
 # Each group is independently installable; `dev` composes all of them.

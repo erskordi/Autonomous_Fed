@@ -41,6 +41,8 @@ and carries no dates. `CHANGELOG.md` records what has been done.
 | Continuous integration: lint, types and tests on every push                 | To do       |
 | Coverage reporting through Codecov (needs the CI job)                       | To do       |
 | Documentation site built with Sphinx                                        | To do       |
+| Final drafts of the linear, non-linear and reinforcement-learning notebooks | In progress |
+| GitHub repository set-up: issue templates and repository settings           | To do       |
 | Final structure of the repository for publication                           | To do       |
 
 ## Publication
