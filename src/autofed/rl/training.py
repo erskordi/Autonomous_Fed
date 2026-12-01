@@ -131,23 +131,20 @@ class EpisodeTracker:
         returns = frames["next", "episode_reward"].reshape(-1)[done].tolist()
         lengths = frames["next", "step_count"].reshape(-1)[done].tolist()
         terminated = frames["next", "terminated"].reshape(-1)[done].tolist()
-        for ER, ES, reached_band in zip(returns, lengths, terminated):
+        for ER, ES, reached_band in zip(returns, lengths, terminated, strict=True):
             self.episode_rewards.append(float(ER))
             if (
                 not checkpoint
                 or not reached_band
                 or not (1 < ES <= cfg.t_max)
-                or ER / ES <= cfg.select_er_es_min
+                or cfg.select_er_es_min >= ER / ES
             ):
                 continue
             self._qualifying_seen += 1
             if self._qualifying_seen % cfg.candidate_save_every == 0:
                 self.candidates.append(
                     AgentCandidate(
-                        {
-                            k: v.detach().cpu().clone()
-                            for k, v in self.actor.state_dict().items()
-                        },
+                        {k: v.detach().cpu().clone() for k, v in self.actor.state_dict().items()},
                         len(self.episode_rewards),
                         float(ER),
                         int(ES),
@@ -194,9 +191,7 @@ def build_ddpg_agent(
     :data:`GRADIENT_THRESHOLD`.
     """
     actor = make_ddpg_actor(obs_dim, policy_variant, actor_nodes, config.action_high)
-    critic = ValueOperator(
-        PathCritic(obs_dim, critic_nodes), in_keys=["observation", "action"]
-    )
+    critic = ValueOperator(PathCritic(obs_dim, critic_nodes), in_keys=["observation", "action"])
     loss_module = DDPGLoss(
         actor_network=actor,
         value_network=critic,
@@ -205,9 +200,7 @@ def build_ddpg_agent(
         delay_value=True,
     )
     loss_module.make_value_estimator(ValueEstimators.TD0, gamma=config.gamma)
-    sigma = (
-        config.ddpg_noise_sigma * 2.0 / config.action_high
-    )  # percentage points to action units
+    sigma = config.ddpg_noise_sigma * 2.0 / config.action_high  # percentage points to action units
     noise = OrnsteinUhlenbeckProcessModule(
         spec=ACTION_SPEC,
         eps_init=1.0,
@@ -281,9 +274,7 @@ def build_sac_agent(obs_dim: int, config: RLConfig) -> OffPolicyAgent:
     )
 
 
-def train_off_policy(
-    agent: OffPolicyAgent, env: EnvBase, config: RLConfig
-) -> EpisodeTracker:
+def train_off_policy(agent: OffPolicyAgent, env: EnvBase, config: RLConfig) -> EpisodeTracker:
     """Collect, store and update for ``total_timesteps`` frames; return the episode bookkeeping.
 
     A TorchRL ``Collector`` steps the environment with the behaviour policy from the first frame;
@@ -324,9 +315,7 @@ def train_off_policy(
                 for optimiser in agent.optimisers:
                     if agent.max_grad_norm is not None:
                         for group in optimiser.param_groups:
-                            nn.utils.clip_grad_norm_(
-                                group["params"], agent.max_grad_norm
-                            )
+                            nn.utils.clip_grad_norm_(group["params"], agent.max_grad_norm)
                     optimiser.step()
                 agent.target_updater.step()
     finally:
@@ -359,9 +348,7 @@ def select_best_candidate(
         actor.load_state_dict(candidate.state_dict)
         if lab.saturation(policy, observation_lag=observation_lag) > SATURATION_LIMIT:
             continue
-        reward = lab.steady_state_reward(
-            policy, env_name, observation_lag=observation_lag
-        )
+        reward = lab.steady_state_reward(policy, env_name, observation_lag=observation_lag)
         if reward > best_reward:
             best_reward, best = reward, candidate
     actor.load_state_dict(best.state_dict if best is not None else final_state)
@@ -510,14 +497,9 @@ def train_q_cell(lab: PolicyLab, env_name: str) -> TrainedCell:
             terminated = stepped["next", "terminated"][..., 0]
             iy, ipi = policy.discretise(obs)
             iy2, ipi2 = policy.discretise(stepped["next", "observation"])
-            target = reward + cfg.gamma * policy.Q[iy2, ipi2].max(dim=-1).values * (
-                ~terminated
-            )
+            target = reward + cfg.gamma * policy.Q[iy2, ipi2].max(dim=-1).values * (~terminated)
             policy.N[iy, ipi, a_idx] += 1
-            alpha = (
-                cfg.q_alpha
-                / policy.N[iy, ipi, a_idx].to(torch.float64) ** cfg.q_alpha_decay
-            )
+            alpha = cfg.q_alpha / policy.N[iy, ipi, a_idx].to(torch.float64) ** cfg.q_alpha_decay
             policy.Q[iy, ipi, a_idx] += alpha * (target - policy.Q[iy, ipi, a_idx])
 
             total += float(reward)
@@ -525,12 +507,8 @@ def train_q_cell(lab: PolicyLab, env_name: str) -> TrainedCell:
                 break
         epsilon = max(cfg.q_epsilon_min, epsilon * cfg.q_epsilon_decay)
         rewards.append(total)
-    reward = lab.steady_state_reward(
-        policy, env_name, observation_lag=False, observe_rate=False
-    )
-    evaluated = lab.evaluation_reward(
-        policy, env_name, observation_lag=False, observe_rate=False
-    )
+    reward = lab.steady_state_reward(policy, env_name, observation_lag=False, observe_rate=False)
+    evaluated = lab.evaluation_reward(policy, env_name, observation_lag=False, observe_rate=False)
     return TrainedCell(
         "Q-learning",
         env_name,

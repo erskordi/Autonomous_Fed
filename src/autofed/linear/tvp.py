@@ -41,9 +41,7 @@ def _check(result: Any) -> None:
     if names != NAMES:
         raise SpecificationError(f"TVP model must be ordered {NAMES}, got {names}")
     if int(result.order) != 2:
-        raise SpecificationError(
-            f"TVP model must have two lags, got order {result.order}"
-        )
+        raise SpecificationError(f"TVP model must have two lags, got order {result.order}")
 
 
 def tvp_structural_spec(
@@ -77,8 +75,7 @@ def tvp_structural_spec(
     a_y0 = float(np.mean(impact[:, 1, 0] / impact[:, 0, 0]))
     coef_y = {str(name): float(value) for name, value in reduced["y"].items()}
     coef_pi = {
-        str(name): float(value)
-        for name, value in (reduced["pi"] - a_y0 * reduced["y"]).items()
+        str(name): float(value) for name, value in (reduced["pi"] - a_y0 * reduced["y"]).items()
     }
     coef_pi["y"] = a_y0
     return RecursiveLinearSpec(
@@ -118,8 +115,7 @@ def tvp_conditional_fit(
     width, first = 1 + order * k, training + order
     Y = frame[list(NAMES)].to_numpy(dtype=float)
     X = np.column_stack(
-        [np.ones(len(Y) - first)]
-        + [Y[first - lag : len(Y) - lag] for lag in range(1, order + 1)]
+        [np.ones(len(Y) - first)] + [Y[first - lag : len(Y) - lag] for lag in range(1, order + 1)]
     )
     if X.shape != (int(result.nobs), width):
         raise SpecificationError(
@@ -127,16 +123,11 @@ def tvp_conditional_fit(
         )
     beta = np.asarray(result.beta_draws, dtype=float)
     mu = np.stack(
-        [
-            np.einsum("tw,stw->st", X, beta[:, :, j * width : (j + 1) * width])
-            for j in range(k)
-        ],
+        [np.einsum("tw,stw->st", X, beta[:, :, j * width : (j + 1) * width]) for j in range(k)],
         axis=-1,
     )
     if not np.allclose(mu.mean(axis=0), result.fittedvalues, atol=1e-8):
-        raise SpecificationError(
-            "rebuilt design does not reproduce the model's fitted values"
-        )
+        raise SpecificationError("rebuilt design does not reproduce the model's fitted values")
     impact = np.asarray(result.impact_draws, dtype=float)
     a_draws = impact[:, 1, 0] / impact[:, 0, 0]
     y_obs = Y[first:, 0]

@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import torch
 
@@ -66,9 +67,9 @@ def _scaler_state(scaler: MapMinMaxScaler) -> dict[str, Any]:
 def _scaler_from_state(state: dict[str, Any], dtype: torch.dtype) -> MapMinMaxScaler:
     lower, upper = state["feature_range"]
     bounds = torch.stack([state["data_min"], state["data_max"]]).to(dtype)
-    return MapMinMaxScaler(
-        feature_range=(float(lower), float(upper)), eps=float(state["eps"])
-    ).fit(bounds)
+    return MapMinMaxScaler(feature_range=(float(lower), float(upper)), eps=float(state["eps"])).fit(
+        bounds
+    )
 
 
 def _load(path: str | os.PathLike[str], kind: str, producer: str) -> dict[str, Any]:
@@ -95,7 +96,9 @@ def _frame(
     y_hat: torch.Tensor,
     pi_hat: torch.Tensor,
 ) -> pd.DataFrame:
-    flat = lambda t: t.detach().cpu().reshape(-1).numpy()
+    def flat(t: torch.Tensor) -> np.ndarray:
+        return t.detach().cpu().reshape(-1).numpy()
+
     return pd.DataFrame(
         {"y": flat(y), "pi": flat(pi), "y_hat": flat(y_hat), "pi_hat": flat(pi_hat)},
         index=pd.PeriodIndex(time_index, freq="Q", name="quarter"),
@@ -154,9 +157,9 @@ class NARXEconomy:
         for search in (search_y, search_pi):
             trial = search.best_trial_by_hidden[search.selected_hidden_size]
             n_inputs = int(trial.model_state_dict["hidden.weight"].shape[1])
-            net = NARXNet(
-                input_size=n_inputs, hidden_size=trial.hidden_size, output_size=1
-            ).to(device=device, dtype=dtype)
+            net = NARXNet(input_size=n_inputs, hidden_size=trial.hidden_size, output_size=1).to(
+                device=device, dtype=dtype
+            )
             net.load_state_dict(trial.model_state_dict)
             nets.append(net.eval())
             scalers.extend([trial.x_scaler, trial.y_scaler])
@@ -177,9 +180,9 @@ class NARXEconomy:
     @torch.no_grad()
     def predict_y(self, X: torch.Tensor) -> torch.Tensor:
         """Output-gap prediction in percent for rows of ``(y_{t-1}, pi_{t-1}, i_{t-1})``."""
-        return self.y_scaler_y.inverse_transform(
-            self.net_y(self.x_scaler_y.transform(X))
-        ).reshape(-1)
+        return self.y_scaler_y.inverse_transform(self.net_y(self.x_scaler_y.transform(X))).reshape(
+            -1
+        )
 
     @torch.no_grad()
     def predict_pi(self, X: torch.Tensor) -> torch.Tensor:
@@ -195,9 +198,7 @@ class NARXEconomy:
             A frame from the third quarter of ``frame`` on, with columns ``y``, ``pi``, ``y_hat``, ``pi_hat``.
         """
         dtype, device = self._spec()
-        design = build_restricted_narx_design_matrices(
-            frame, dtype=dtype, device=device
-        )
+        design = build_restricted_narx_design_matrices(frame, dtype=dtype, device=device)
         return _frame(
             design.time_index,
             design.y_target,
@@ -221,12 +222,8 @@ class NARXEconomy:
             "dtype": str(dtype).removeprefix("torch."),
             "hidden": [self.net_y.hidden_size, self.net_pi.hidden_size],
             "inputs": [self.net_y.input_size, self.net_pi.input_size],
-            "state_y": {
-                k: v.detach().cpu() for k, v in self.net_y.state_dict().items()
-            },
-            "state_pi": {
-                k: v.detach().cpu() for k, v in self.net_pi.state_dict().items()
-            },
+            "state_y": {k: v.detach().cpu() for k, v in self.net_y.state_dict().items()},
+            "state_pi": {k: v.detach().cpu() for k, v in self.net_pi.state_dict().items()},
             "scalers": [
                 _scaler_state(s)
                 for s in (
@@ -253,18 +250,14 @@ class NARXEconomy:
         dtype = getattr(torch, payload["dtype"])
         nets = []
         for n_inputs, n_hidden, key in zip(
-            payload["inputs"], payload["hidden"], ("state_y", "state_pi")
+            payload["inputs"], payload["hidden"], ("state_y", "state_pi"), strict=True
         ):
-            net = NARXNet(input_size=n_inputs, hidden_size=n_hidden, output_size=1).to(
-                dtype=dtype
-            )
+            net = NARXNet(input_size=n_inputs, hidden_size=n_hidden, output_size=1).to(dtype=dtype)
             net.load_state_dict(payload[key])
             nets.append(net.eval())
         scalers = [_scaler_from_state(state, dtype) for state in payload["scalers"]]
         if len(scalers) != 4:
-            raise ArtifactError(
-                f"{path} holds {len(scalers)} scalers; a NARX economy has 4"
-            )
+            raise ArtifactError(f"{path} holds {len(scalers)} scalers; a NARX economy has 4")
         x_scaler_y, y_scaler_y, x_scaler_pi, y_scaler_pi = scalers
         return cls(
             nets[0],
@@ -345,9 +338,7 @@ def train_nssm(
         loss = loss_y + loss_pi
         loss.backward()
         optimizer.step()
-        history.append(
-            (float(loss.item()), float(loss_y.item()), float(loss_pi.item()))
-        )
+        history.append((float(loss.item()), float(loss_y.item()), float(loss_pi.item())))
     frame = pd.DataFrame(history, columns=["total", "y", "pi"])
     frame.index.name = "epoch"
     return NSSMTrainingResult(model.eval(), h0_y, h0_pi, frame)
@@ -399,9 +390,7 @@ class NSSMEconomy:
         return economy
 
     @torch.no_grad()
-    def run(
-        self, frame: pd.DataFrame
-    ) -> tuple[pd.DataFrame, torch.Tensor, torch.Tensor]:
+    def run(self, frame: pd.DataFrame) -> tuple[pd.DataFrame, torch.Tensor, torch.Tensor]:
         """Propagate the model over ``frame`` from the initial latent state.
 
         Returns:
@@ -409,9 +398,7 @@ class NSSMEconomy:
             ``pi_hat`` from the third quarter on, and the latent-state paths.
         """
         parameter = next(self.model.parameters())
-        inputs = build_full_nssm_inputs(
-            frame, dtype=parameter.dtype, device=parameter.device
-        )
+        inputs = build_full_nssm_inputs(frame, dtype=parameter.dtype, device=parameter.device)
         y_hat, pi_hat, states_y, states_pi = run_two_block_nssm_sequence(
             model=self.model,
             X_y=inputs.X_y,

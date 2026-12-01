@@ -146,11 +146,7 @@ def identify_insignificant_lag2_terms(
     fit: EquationFit, *, alpha: float = 0.10, suffix: str = "_lag2"
 ) -> list[str]:
     """Lag-2 regressors of ``fit`` whose p-value exceeds ``alpha``."""
-    return [
-        k
-        for k in fit.params.index
-        if k.endswith(suffix) and float(fit.pvalues[k]) > alpha
-    ]
+    return [k for k in fit.params.index if k.endswith(suffix) and float(fit.pvalues[k]) > alpha]
 
 
 @dataclass(frozen=True)
@@ -196,9 +192,7 @@ class RecursiveLinearSpec:
         for attr in ("sigma_y", "sigma_pi"):
             value = float(getattr(self, attr))
             if not (math.isfinite(value) and value >= 0.0):
-                raise SpecificationError(
-                    f"{attr} must be finite and non-negative, got {value!r}"
-                )
+                raise SpecificationError(f"{attr} must be finite and non-negative, got {value!r}")
             object.__setattr__(self, attr, value)
 
     def series(self, equation: str) -> pd.Series:
@@ -261,9 +255,7 @@ class RecursiveLinearSpec:
                 raw.get("meta", {}),
             )
         except (KeyError, TypeError, json.JSONDecodeError) as exc:
-            raise ArtifactError(
-                f"{source} is not a valid economy specification: {exc}"
-            ) from exc
+            raise ArtifactError(f"{source} is not a valid economy specification: {exc}") from exc
 
 
 #: Restricted SVAR estimates published in Hinterlang & Tänzer (2021, Table 9).
@@ -317,11 +309,7 @@ class SVARFit:
     def _pair(self, equation: str) -> tuple[EquationFit, EquationFit]:
         if equation not in ("y", "pi"):
             raise KeyError(f"equation must be 'y' or 'pi', got {equation!r}")
-        return (
-            (self.full_y, self.mod_y)
-            if equation == "y"
-            else (self.full_pi, self.mod_pi)
-        )
+        return (self.full_y, self.mod_y) if equation == "y" else (self.full_pi, self.mod_pi)
 
     def coef(self, equation: str) -> pd.Series:
         """Restricted coefficients on the full regressor set: dropped terms appear as ``0.0``."""
@@ -333,9 +321,7 @@ class SVARFit:
         full, mod = self._pair(equation)
         return mod.pvalues.reindex(full.params.index).fillna(full.pvalues)
 
-    def to_spec(
-        self, label: str = "Restricted SVAR(2)", **meta: Any
-    ) -> RecursiveLinearSpec:
+    def to_spec(self, label: str = "Restricted SVAR(2)", **meta: Any) -> RecursiveLinearSpec:
         """Portable specification of the restricted system, with ``sqrt(SSR / (n - k))`` shock scales."""
         return RecursiveLinearSpec(
             label,
@@ -414,9 +400,7 @@ def equation_tex(lhs: str, coef: pd.Series | Mapping[str, float]) -> str:
     return f"$${lhs} = {body}$$"
 
 
-def table_nine(
-    fit: SVARFit, reference: RecursiveLinearSpec | None = PAPER_TABLE9
-) -> pd.DataFrame:
+def table_nine(fit: SVARFit, reference: RecursiveLinearSpec | None = PAPER_TABLE9) -> pd.DataFrame:
     """Restricted estimates, p-values and residual diagnostics in the layout of the paper's Table 9.
 
     Args:
@@ -470,7 +454,5 @@ def table_nine(
         }
         rows[(title, "LM(1)")] = {"Estimate": lm, "p-value": lm_p, "H&T (2021)": nan}
     table = pd.DataFrame.from_dict(rows, orient="index")
-    table.index = pd.MultiIndex.from_tuples(
-        table.index, names=["Equation", "Parameter"]
-    )
+    table.index = pd.MultiIndex.from_tuples(table.index, names=["Equation", "Parameter"])
     return table if reference is not None else table.drop(columns="H&T (2021)")

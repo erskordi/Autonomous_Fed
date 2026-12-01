@@ -91,9 +91,7 @@ def _fit_one_hidden_search_trial(
     dtype: torch.dtype = torch.float64,
     device: torch.device | None = None,
 ) -> HiddenSearchTrialResult:
-    """
-    Run one hidden-search trial for a single hidden size.
-    """
+    """Run one hidden-search trial for a single hidden size."""
     torch.manual_seed(trial_seed)
 
     split = make_last_block_validation_split(
@@ -183,8 +181,7 @@ def run_hidden_unit_search(
     dtype: torch.dtype = torch.float64,
     device: torch.device | None = None,
 ) -> HiddenSearchSummary:
-    """
-    Run the Bundesbank-style hidden search for one equation.
+    """Run the Bundesbank-style hidden search for one equation.
 
     Selection rule:
         choose hidden size with lowest mean validation MSE across 30 trials.
@@ -224,9 +221,7 @@ def run_hidden_unit_search(
             trials_this_hidden.append(trial_result)
             all_trials.append(trial_result)
 
-        mean_val_mse = sum(t.val_mse for t in trials_this_hidden) / len(
-            trials_this_hidden
-        )
+        mean_val_mse = sum(t.val_mse for t in trials_this_hidden) / len(trials_this_hidden)
         mean_val_mse_by_hidden[hidden_size] = mean_val_mse
 
         best_trial = min(trials_this_hidden, key=lambda t: t.overall_mse)

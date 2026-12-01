@@ -140,6 +140,4 @@ def notebook_to_pdf(
         if done.returncode == 0 and target.is_file():
             return target
         failures.append(f"{name}: exit {done.returncode}: {done.stderr.strip()[-600:]}")
-    raise ExportError(
-        f"could not convert {notebook.name} to PDF. " + " | ".join(failures)
-    )
+    raise ExportError(f"could not convert {notebook.name} to PDF. " + " | ".join(failures))

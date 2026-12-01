@@ -4,22 +4,37 @@ build-backend = "hatchling.build"
 
 [project]
 name = "autofed"
-version = "0.0.2"
+dynamic = ["version"]
 description = "Reinforcement learning for monetary policy: estimated economies, benchmark rules and learned reaction functions."
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.12,<4.0"
+license-files = ["LICENSE"]
 authors = [
     { name = "Nikhil Sunder", email = "nss106@miami.edu" },
-    { name = "Eritokritos Skordilis", email = "eskordilis@bus.miami.edu" },
+    { name = "Erotokritos Skordilis", email = "eskordilis@bus.miami.edu" },
+    { name = "Stefanos Delikouras", email = "sdelikouras@bus.miami.edu" },
 ]
-keywords = ["monetary policy", "reinforcement learning", "SVAR", "state-space models", "macroeconomics"]
+maintainers = [
+    { name = "Nikhil Sunder", email = "nss106@miami.edu" },
+    { name = "Erotokritos Skordilis", email = "eskordilis@bus.miami.edu" },
+]
+requires-python = ">=3.12,<4.0"
+keywords = [
+    "monetary policy", "reinforcement learning", "SVAR", "state-space models", "macroeconomics",
+    "Taylor rule", "central banking", "DDPG", "soft actor-critic",
+]
 classifiers = [
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
-    "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Office/Business :: Financial",
     "Typing :: Typed",
 ]
 dependencies = [
@@ -38,35 +53,108 @@ rl = ["torch", "torchrl==0.14.0", "tensordict==0.14.2"]
 notebooks = ["jupyterlab", "ipykernel", "nbconvert[webpdf]"]
 
 [project.urls]
-Repository = "https://erskordi.github.io/Autonomous_Fed/"
+Repository = "https://github.com/erskordi/Autonomous_Fed"
+Issues     = "https://github.com/erskordi/Autonomous_Fed/issues"
+Changelog  = "https://github.com/erskordi/Autonomous_Fed/blob/main/CHANGELOG.md"
+
+# ── Composable dependency groups ─────────────────────────────────────────────
+# Each group is independently installable; `dev` composes all of them.
+# The test group needs the `rl` extra as well: `uv sync --extra rl --group test`.
 
 [dependency-groups]
-dev = [
+types = [
     "pandas-stubs",
+]
+test = [
     "pytest",
     "pytest-cov",
-    "pylint",
+    "pytest-mock",
+    "hypothesis",
+    "tensordict",
+    { include-group = "types" },
+]
+lint = [
+    "ruff",
     "mypy",
+    "pylint",
     "bandit",
     "pip-audit",
-    "pre-commit",
-    "hypothesis",
-    "pytest-mock",
-    "tensordict"
+    { include-group = "types" },
 ]
+tools = [
+    "pre-commit",
+    { include-group = "types" },
+]
+dev = [
+    { include-group = "types" },
+    { include-group = "test" },
+    { include-group = "lint" },
+    { include-group = "tools" },
+]
+
+# ── uv config ────────────────────────────────────────────────────────────────
+
+[tool.uv]
+managed = true
+
+# ── build ────────────────────────────────────────────────────────────────────
+
+[tool.hatch.version]
+path = "src/autofed/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/autofed"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/autofed", "README.md", "LICENSE", "CITATION.cff", "pyproject.toml"]
+include = [
+    "src/autofed",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "CITATION.cff",
+    "pyproject.toml",
+]
+
+# ── tool configs ─────────────────────────────────────────────────────────────
 
 [tool.mypy]
 files = "src/autofed"
 ignore_missing_imports = true
 
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*.ipynb", "notebooks/archive"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ANN", "D", "BLE", "C4"]
+ignore = [
+    "D203",   # one-blank-line-before-class, incompatible with D211
+    "D213",   # multi-line-summary-second-line, incompatible with D212
+    "D105",   # magic methods: `__post_init__` validators are described by their class
+    "D107",   # `__init__`: Google style documents constructor arguments in the class docstring
+    "ANN401", # `Any`: fitted third-party results and free-form `**meta` have no narrower type
+]
+
+[tool.ruff.lint.pycodestyle]
+# The formatter wraps code at `line-length`. Docstrings, comments and messages may run longer.
+max-line-length = 130
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["autofed"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests: names say what is tested; fixtures are untyped; torch is imported after importorskip.
+"tests/**" = ["D", "ANN", "E402", "E731"]
+# The run monitor embeds its HTML, CSS and JavaScript page as one string, and the page's TeX
+# table maps commands to Greek letters and mathematical symbols on purpose.
+"scripts/watch_exhibits.py" = ["E501", "RUF001"]
+
 [tool.pylint]
-max-line-length = 250
+max-line-length = 130
 disable = []
 ignore-patterns = [".*\\.pyi$"]
 
@@ -74,12 +162,17 @@ ignore-patterns = [".*\\.pyi$"]
 exclude_dirs = ["tests"]
 
 [tool.pytest.ini_options]
-addopts = "--cov=src --cov-report=term-missing --cov-report=html"
+addopts = "--cov=src --cov-report=term-missing --cov-report=html --cov-report=xml"
 testpaths = ["tests"]
 pythonpath = "src"
 
 [tool.coverage.run]
 source = ["src"]
+omit = [
+    "tests/*",
+    "*/tests/*",
+    "*_test.py",
+]
 
 [tool.coverage.report]
 exclude_lines = [
@@ -87,4 +180,5 @@ exclude_lines = [
     "def __repr__",
     "raise AssertionError",
     "raise NotImplementedError",
+    '@(typing\.)?overload',
 ]

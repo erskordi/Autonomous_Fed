@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import pandas as pd
 import torch
 from torch import nn
 
@@ -36,8 +37,7 @@ __all__ = ["NARXDesignMatrices", "NARXNet", "build_restricted_narx_design_matric
 
 
 class NARXNet(nn.Module):
-    """
-    Simple feedforward NARX network.
+    """Simple feedforward NARX network.
 
     Inputs are externally constructed lagged regressors, e.g.
     [y_{t-1}, pi_{t-1}, i_{t-1}] or
@@ -50,7 +50,8 @@ class NARXNet(nn.Module):
     def __init__(
         self, input_size: int, hidden_size: int, output_size: int = 1, bias: bool = True
     ) -> None:
-        """
+        """Build the network.
+
         Args:
             input_size: Number of lagged/exogenous regressors.
             hidden_size: Number of hidden units.
@@ -84,8 +85,7 @@ class NARXNet(nn.Module):
             nn.init.zeros_(self.output.bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Forward pass.
+        """Forward pass.
 
         Args:
             x: Tensor of shape (batch_size, input_size)
@@ -95,9 +95,7 @@ class NARXNet(nn.Module):
         """
         x = _to_2d_tensor(x)
         if x.shape[1] != self.input_size:
-            raise ValueError(
-                f"Expected input_size={self.input_size}, got {x.shape[1]}."
-            )
+            raise ValueError(f"Expected input_size={self.input_size}, got {x.shape[1]}.")
 
         hidden = self.activation(self.hidden(x))
         output = self.output(hidden)
@@ -116,10 +114,9 @@ class NARXDesignMatrices:
 
 
 def build_restricted_narx_design_matrices(
-    df, *, dtype: torch.dtype = torch.float64, device: torch.device | None = None
+    df: pd.DataFrame, *, dtype: torch.dtype = torch.float64, device: torch.device | None = None
 ) -> NARXDesignMatrices:
-    """
-    Build restricted NARX design matrices using the lag-dropped linear specification.
+    """Build restricted NARX design matrices using the lag-dropped linear specification.
 
     Output-gap equation:
         y_t <- [y_{t-1}, pi_{t-1}, i_{t-1}]

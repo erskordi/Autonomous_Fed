@@ -38,9 +38,7 @@ __all__ = ["closed_loop_radius", "simulate", "structural_residuals", "target_los
 N_INIT = 2
 
 
-def structural_residuals(
-    frame: pd.DataFrame, spec: RecursiveLinearSpec
-) -> pd.DataFrame:
+def structural_residuals(frame: pd.DataFrame, spec: RecursiveLinearSpec) -> pd.DataFrame:
     """Residuals of both equations of ``spec`` on realised data (the historical structural shocks).
 
     Returns:
@@ -48,12 +46,8 @@ def structural_residuals(
     """
     y_t, X_y, pi_t, X_pi = structural_design(frame)
     out = pd.DataFrame(index=frame.index, columns=["y", "pi"], dtype=float)
-    out.loc[y_t.index, "y"] = (
-        y_t.to_numpy() - X_y.to_numpy() @ spec.series("y").to_numpy()
-    )
-    out.loc[pi_t.index, "pi"] = (
-        pi_t.to_numpy() - X_pi.to_numpy() @ spec.series("pi").to_numpy()
-    )
+    out.loc[y_t.index, "y"] = y_t.to_numpy() - X_y.to_numpy() @ spec.series("y").to_numpy()
+    out.loc[pi_t.index, "pi"] = pi_t.to_numpy() - X_pi.to_numpy() @ spec.series("pi").to_numpy()
     return out
 
 
@@ -124,20 +118,19 @@ def closed_loop_radius(spec: RecursiveLinearSpec, rule: PolicyRule) -> float:
     a radius of one or more means the counterfactual path diverges mechanically.
     """
     cy, cp = spec.coef_y, spec.coef_pi
-    a0 = np.array(
-        [[1.0, 0.0, 0.0], [-cp["y"], 1.0, 0.0], [-rule.beta_y, -rule.beta_pi, 1.0]]
-    )
-    lag = lambda k: np.array(
-        [
-            [cy[f"y_lag{k}"], cy[f"pi_lag{k}"], cy[f"i_lag{k}"]],
-            [cp[f"y_lag{k}"], cp[f"pi_lag{k}"], cp[f"i_lag{k}"]],
-            [0.0, 0.0, 0.0],
-        ]
-    )
+    a0 = np.array([[1.0, 0.0, 0.0], [-cp["y"], 1.0, 0.0], [-rule.beta_y, -rule.beta_pi, 1.0]])
+
+    def lag(k: int) -> np.ndarray:
+        return np.array(
+            [
+                [cy[f"y_lag{k}"], cy[f"pi_lag{k}"], cy[f"i_lag{k}"]],
+                [cp[f"y_lag{k}"], cp[f"pi_lag{k}"], cp[f"i_lag{k}"]],
+                [0.0, 0.0, 0.0],
+            ]
+        )
+
     a0_inv = np.linalg.inv(a0)
-    companion = np.block(
-        [[a0_inv @ lag(1), a0_inv @ lag(2)], [np.eye(3), np.zeros((3, 3))]]
-    )
+    companion = np.block([[a0_inv @ lag(1), a0_inv @ lag(2)], [np.eye(3), np.zeros((3, 3))]])
     return float(np.abs(np.linalg.eigvals(companion)).max())
 
 

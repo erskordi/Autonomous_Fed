@@ -32,8 +32,7 @@ __all__ = ["MapMinMaxScaler"]
 
 
 class MapMinMaxScaler:
-    """
-    PyTorch-native analogue of MATLAB's mapminmax.
+    """PyTorch-native analogue of MATLAB's mapminmax.
 
     Transforms each feature independently from observed data range
     [x_min, x_max] into [feature_range[0], feature_range[1]].
@@ -44,7 +43,8 @@ class MapMinMaxScaler:
     def __init__(
         self, feature_range: tuple[float, float] = (-1.0, 1.0), eps: float = 1e-12
     ) -> None:
-        """
+        """Set the output range and the zero-division tolerance.
+
         Args:
             feature_range: Desired output range.
             eps: Small constant to avoid division by zero.
@@ -67,9 +67,7 @@ class MapMinMaxScaler:
         self.fitted_: bool = False
 
     def fit(self, x: torch.Tensor) -> MapMinMaxScaler:
-        """
-        Fit the scaler on 2D data of shape (n_samples, n_features).
-        """
+        """Fit the scaler on 2D data of shape (n_samples, n_features)."""
         x = _to_2d_tensor(x)
         _validate_finite_tensor(x, "x")
 
@@ -110,9 +108,7 @@ class MapMinMaxScaler:
         return self.scale_, self.min_, self.data_range_, self.data_min_
 
     def transform(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Transform data using fitted scaling parameters.
-        """
+        """Transform data using fitted scaling parameters."""
         scale, offset, data_range, _ = self._fitted_state(
             "Scaler must be fitted before calling transform()."
         )
@@ -121,9 +117,7 @@ class MapMinMaxScaler:
         _validate_finite_tensor(x, "x")
 
         if x.shape[1] != self.n_features_in_:
-            raise ValueError(
-                f"Expected {self.n_features_in_} features, got {x.shape[1]}."
-            )
+            raise ValueError(f"Expected {self.n_features_in_} features, got {x.shape[1]}.")
 
         transformed = x * scale + offset
 
@@ -136,9 +130,7 @@ class MapMinMaxScaler:
         return transformed
 
     def inverse_transform(self, x_scaled: torch.Tensor) -> torch.Tensor:
-        """
-        Invert scaling back to original units.
-        """
+        """Invert scaling back to original units."""
         scale, offset, data_range, data_min = self._fitted_state(
             "Scaler must be fitted before inverse_transform()."
         )
@@ -147,9 +139,7 @@ class MapMinMaxScaler:
         _validate_finite_tensor(x_scaled, "x_scaled")
 
         if x_scaled.shape[1] != self.n_features_in_:
-            raise ValueError(
-                f"Expected {self.n_features_in_} features, got {x_scaled.shape[1]}."
-            )
+            raise ValueError(f"Expected {self.n_features_in_} features, got {x_scaled.shape[1]}.")
 
         original = (x_scaled - offset) / scale
 
@@ -160,7 +150,5 @@ class MapMinMaxScaler:
         return original
 
     def fit_transform(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Fit and transform in one step.
-        """
+        """Fit and transform in one step."""
         return self.fit(x).transform(x)

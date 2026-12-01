@@ -79,9 +79,7 @@ def _assign_flat_parameters(
             offset += numel
 
     if offset != flat_vector.numel():
-        raise ValueError(
-            "Flat parameter vector size does not match total model parameter size."
-        )
+        raise ValueError("Flat parameter vector size does not match total model parameter size.")
 
 
 def _num_parameters(parameters: Sequence[torch.nn.Parameter]) -> int:

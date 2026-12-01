@@ -1,0 +1,52 @@
+# Codecov reads this file once a CI job uploads coverage.xml (pytest writes it; see
+# [tool.pytest.ini_options] in pyproject.toml). The repository has no such job yet.
+codecov:
+  require_ci_to_pass: true
+  notify:
+    wait_for_ci: true
+
+coverage:
+  precision: 2
+  round: down
+  range: "70...100"
+
+  status:
+    project:
+      default:
+        # Coverage may not fall: "auto" compares with the base commit.
+        target: auto
+        threshold: 1%
+        if_ci_failed: error
+        informational: false
+        only_pulls: false
+
+    patch:
+      default:
+        # New and changed lines are held to a higher bar than the package as a whole.
+        target: 80%
+        threshold: 1%
+        if_ci_failed: error
+        informational: false
+
+comment:
+  layout: "reach, diff, flags, files"
+  behavior: default
+  require_changes: false
+  require_base: false
+  require_head: true
+  hide_project_coverage: false
+
+ignore:
+  - "tests/**"
+  - "**/__init__.py"
+  - "**/conftest.py"
+  - "scripts/**"
+  - "notebooks/**"
+  - "docs/**"
+  - ".venv/**"
+
+flags:
+  unit:
+    paths:
+      - src/
+    carryforward: false

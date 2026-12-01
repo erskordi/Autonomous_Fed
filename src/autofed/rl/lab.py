@@ -117,20 +117,14 @@ class PolicyLab:
             KeyError: If an economy name is unknown.
         """
         root = Path(artifacts)
-        cfg = (
-            config if config is not None else RLConfig.load(root / "rl" / "config.json")
-        )
+        cfg = config if config is not None else RLConfig.load(root / "rl" / "config.json")
         names = list(cfg.economies if economies is None else economies)
         unknown = [n for n in names if n not in ECONOMIES]
         if unknown:
-            raise KeyError(
-                f"unknown economies {unknown}; expected a subset of {list(ECONOMIES)}"
-            )
+            raise KeyError(f"unknown economies {unknown}; expected a subset of {list(ECONOMIES)}")
         panel = load_macro_panel(root / "data")
         transitions = {
-            name: _load_transition(name, root, panel.train)
-            for name in ECONOMIES
-            if name in names
+            name: _load_transition(name, root, panel.train) for name in ECONOMIES if name in names
         }
         return cls(cfg, transitions, panel.train)
 
@@ -142,9 +136,7 @@ class PolicyLab:
     @property
     def data(self) -> torch.Tensor:
         """Training observations as a ``(T, 3)`` tensor in ``(y, pi, i)`` order."""
-        return torch.tensor(
-            self.train[list(NAMES)].to_numpy(dtype=float), dtype=ENV_DTYPE
-        )
+        return torch.tensor(self.train[list(NAMES)].to_numpy(dtype=float), dtype=ENV_DTYPE)
 
     def initial_state(self) -> dict[str, float]:
         """The first two training quarters, the ``(t-1, t)`` pair every simulated path starts from."""
@@ -183,9 +175,7 @@ class PolicyLab:
             KeyError: If ``env_name`` is not one of the economies.
         """
         if env_name not in self.transitions:
-            raise KeyError(
-                f"unknown economy {env_name!r}; expected one of {self.env_names}"
-            )
+            raise KeyError(f"unknown economy {env_name!r}; expected one of {self.env_names}")
         base = MonetaryEnv(
             self.transitions[env_name],
             self.data,
@@ -204,9 +194,7 @@ class PolicyLab:
     def check(self, env_name: str) -> None:
         """Run TorchRL's spec check on the economy, single and batched, with the episode transforms."""
         for num_envs in (1, 3):
-            check_env_specs(
-                self.make_env(env_name, observation_lag=True, num_envs=num_envs)
-            )
+            check_env_specs(self.make_env(env_name, observation_lag=True, num_envs=num_envs))
 
     # ------------------------------------------------------------------ transmission
     @torch.no_grad()
@@ -266,9 +254,7 @@ class PolicyLab:
         frame["cum_dpi"] = frame["dpi"].cumsum()
         return frame
 
-    def transmission_table(
-        self, horizons: Sequence[int] = (1, 4, 8, 20)
-    ) -> pd.DataFrame:
+    def transmission_table(self, horizons: Sequence[int] = (1, 4, 8, 20)) -> pd.DataFrame:
         """Transmission of every loaded economy at a few horizons, with the pass/fail verdict.
 
         An economy passes when inflation responds negatively to a sustained rate increase at the
@@ -289,15 +275,10 @@ class PolicyLab:
         table.index.name = "Economy"
         return table
 
-    def passes_transmission(
-        self, env_name: str, response: pd.DataFrame | None = None
-    ) -> bool:
+    def passes_transmission(self, env_name: str, response: pd.DataFrame | None = None) -> bool:
         """Whether inflation falls after a sustained rate increase, at the configured horizon."""
         resp = self.transmission(env_name) if response is None else response
-        return bool(
-            float(resp["dpi"].to_numpy()[int(self.config.transmission_horizon) - 1])
-            < 0.0
-        )
+        return bool(float(resp["dpi"].to_numpy()[int(self.config.transmission_horizon) - 1]) < 0.0)
 
     def passing_economies(self) -> tuple[str, ...]:
         """Loaded economies that pass :meth:`passes_transmission`, in presentation order."""
@@ -309,9 +290,7 @@ class PolicyLab:
         Raises:
             SpecificationError: Naming the failing economies.
         """
-        failing = [
-            name for name in self.env_names if not self.passes_transmission(name)
-        ]
+        failing = [name for name in self.env_names if not self.passes_transmission(name)]
         if failing:
             raise SpecificationError(
                 f"inflation does not fall after a rate increase in {failing}; these economies cannot be used "
@@ -346,18 +325,14 @@ class PolicyLab:
                 account for a prediction error.
         """
         if env_name not in self.transitions:
-            raise KeyError(
-                f"unknown economy {env_name!r}; expected one of {self.env_names}"
-            )
+            raise KeyError(f"unknown economy {env_name!r}; expected one of {self.env_names}")
         tr = self.transitions[env_name]
         if not bool((tr.sigma > 0.0).all()):
             raise SpecificationError(
                 f"{env_name} has a zero innovation standard deviation; its historical shocks are undefined"
             )
         data = self.data
-        idx = torch.arange(
-            N_INIT - 1, data.shape[0] - 1
-        )  # quarter t, predicting quarter t + 1
+        idx = torch.arange(N_INIT - 1, data.shape[0] - 1)  # quarter t, predicting quarter t + 1
         state = torch.stack(
             [
                 data[idx, 0],
@@ -445,16 +420,10 @@ class PolicyLab:
             ValueError: If ``shocks`` is neither ``"simulated"`` nor ``"historical"``.
         """
         if shocks not in ("simulated", "historical"):
-            raise ValueError(
-                f"shocks must be 'simulated' or 'historical', got {shocks!r}"
-            )
+            raise ValueError(f"shocks must be 'simulated' or 'historical', got {shocks!r}")
         init = self.initial_state()
         horizon = len(self.train) - N_INIT
-        shock_path = (
-            self.structural_shocks(env_name)[N_INIT:]
-            if shocks == "historical"
-            else None
-        )
+        shock_path = self.structural_shocks(env_name)[N_INIT:] if shocks == "historical" else None
         env = self.make_env(
             env_name,
             observation_lag=observation_lag,
@@ -470,16 +439,12 @@ class PolicyLab:
             auto_reset=True,
             break_when_any_done=False,
         )
-        simulated = rollout["next", "macro"][
-            0
-        ].numpy()  # (H, 3): pi_{t+1}, y_{t+1}, i_t
+        simulated = rollout["next", "macro"][0].numpy()  # (H, 3): pi_{t+1}, y_{t+1}, i_t
         last_action = policy(
             rollout["next", "observation"][0, -1:]
         )  # the rate set in the final quarter
         last_rate = float(
-            normalised_to_rate(
-                last_action.to(ENV_DTYPE), self.config.action_high
-            ).reshape(-1)[0]
+            normalised_to_rate(last_action.to(ENV_DTYPE), self.config.action_high).reshape(-1)[0]
         )
         y = np.concatenate([[init["y_tm1"], init["y_t"]], simulated[:, 1]])
         pi = np.concatenate([[init["pi_tm1"], init["pi_t"]], simulated[:, 0]])
@@ -580,9 +545,7 @@ class PolicyLab:
         reward = rollout["next", "reward"].reshape(-1)
         done = rollout["next", "done"].reshape(-1)
         ends = torch.nonzero(done).reshape(-1)
-        last = (
-            int(ends[min(n, ends.numel()) - 1]) + 1 if ends.numel() else reward.numel()
-        )
+        last = int(ends[min(n, ends.numel()) - 1]) + 1 if ends.numel() else reward.numel()
         return float(reward[:last].mean())
 
     def loss(self, path: pd.DataFrame) -> dict[str, float]:
@@ -599,16 +562,12 @@ class PolicyLab:
         dev2_di = float(
             np.mean(np.diff(i[N_INIT - 2 : -1]) ** 2)
         )  # the rate changes the reward penalises
-        penalty = float(
-            cb_penalty(cfg, torch.tensor(pi[N_INIT:]), torch.tensor(y[N_INIT:])).mean()
-        )
+        penalty = float(cb_penalty(cfg, torch.tensor(pi[N_INIT:]), torch.tensor(y[N_INIT:])).mean())
         return {
             "dev2 pi": dev2_pi,
             "dev2 y": dev2_y,
             "dev2 di": dev2_di,
-            "Loss": cfg.omega_pi * dev2_pi
-            + cfg.omega_y * dev2_y
-            + cfg.omega_di * dev2_di,
+            "Loss": cfg.omega_pi * dev2_pi + cfg.omega_y * dev2_y + cfg.omega_di * dev2_di,
             "penalty": penalty,
         }
 
@@ -652,7 +611,5 @@ class PolicyLab:
             for policy, path in paths.items()
         }
         table = pd.DataFrame.from_dict(rows, orient="index")
-        table.index = pd.MultiIndex.from_tuples(
-            table.index, names=["Economy", "Policy"]
-        )
+        table.index = pd.MultiIndex.from_tuples(table.index, names=["Economy", "Policy"])
         return table

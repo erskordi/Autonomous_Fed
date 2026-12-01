@@ -94,13 +94,10 @@ class ReferenceRule(nn.Module):
         self.action_high = float(action_high)
 
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
+        """Normalised action of the rule at ``obs``, with the rate floored at zero."""
         y, pi = _macro(obs)
-        rate = (
-            self.rule.alpha0 + self.rule.beta_pi * pi + self.rule.beta_y * y
-        ).clamp_min(0.0)
-        return (
-            rate_to_normalised(rate, self.action_high).unsqueeze(-1).to(torch.float32)
-        )
+        rate = (self.rule.alpha0 + self.rule.beta_pi * pi + self.rule.beta_y * y).clamp_min(0.0)
+        return rate_to_normalised(rate, self.action_high).unsqueeze(-1).to(torch.float32)
 
 
 #: Scale, in percentage points, by which the non-linear actor and the critic divide their centred
@@ -158,9 +155,7 @@ def input_centre(obs_dim: int, rule: PolicyRule = TR93) -> torch.Tensor:
         [0.0, 2.0, 4.0]
     """
     macro, has_rate = _layout(obs_dim)
-    centre = (
-        [0.0, rule.pi_star] if macro == 2 else [0.0, 0.0, rule.pi_star, rule.pi_star]
-    )
+    centre = [0.0, rule.pi_star] if macro == 2 else [0.0, 0.0, rule.pi_star, rule.pi_star]
     return torch.tensor(
         centre + ([rule.r_star + rule.pi_star] if has_rate else []), dtype=torch.float32
     )
@@ -177,9 +172,7 @@ class _RateActor(nn.Module):
     def __init__(self, action_high: float) -> None:
         super().__init__()
         if not (math.isfinite(action_high) and action_high > 0.0):
-            raise ValueError(
-                f"action_high must be finite and positive, got {action_high!r}"
-            )
+            raise ValueError(f"action_high must be finite and positive, got {action_high!r}")
         self.action_high = float(action_high)
 
     def rate(self, obs: torch.Tensor) -> torch.Tensor:
@@ -208,9 +201,7 @@ class LinearActorNet(_RateActor):
         4.0
     """
 
-    def __init__(
-        self, obs_dim: int, action_high: float, *, rule: PolicyRule = TR93
-    ) -> None:
+    def __init__(self, obs_dim: int, action_high: float, *, rule: PolicyRule = TR93) -> None:
         super().__init__(action_high)
         self.mu = nn.Linear(obs_dim, 1)
         with torch.no_grad():
@@ -218,6 +209,7 @@ class LinearActorNet(_RateActor):
             self.mu.bias.fill_(rule.alpha0)
 
     def rate(self, obs: torch.Tensor) -> torch.Tensor:
+        """Policy rate in percent, affine in the observation."""
         return self.mu(obs)
 
 
@@ -256,15 +248,14 @@ class NonlinearActorNet(_RateActor):
         self.out = nn.Linear(hidden_nodes, 1)
         self.register_buffer("centre", input_centre(obs_dim, rule))
         with torch.no_grad():
-            self.hidden.weight[0].copy_(
-                rule_weights(obs_dim, rule) * (INPUT_SCALE / TANH_SPAN)
-            )
+            self.hidden.weight[0].copy_(rule_weights(obs_dim, rule) * (INPUT_SCALE / TANH_SPAN))
             self.hidden.bias[0].zero_()
             self.out.weight.zero_()
             self.out.weight[0, 0] = TANH_SPAN
             self.out.bias.fill_(rule.r_star + rule.pi_star)
 
     def rate(self, obs: torch.Tensor) -> torch.Tensor:
+        """Policy rate in percent from the tanh layer on the centred, scaled observation."""
         return self.out(torch.tanh(self.hidden((obs - self.centre) / INPUT_SCALE)))
 
 
@@ -305,9 +296,7 @@ class PathCritic(nn.Module):
         self.observation_path = nn.Sequential(
             nn.Linear(obs_dim, nodes), nn.Tanh(), nn.Linear(nodes, nodes)
         )
-        self.action_path = nn.Sequential(
-            nn.Linear(1, nodes), nn.Tanh(), nn.Linear(nodes, nodes)
-        )
+        self.action_path = nn.Sequential(nn.Linear(1, nodes), nn.Tanh(), nn.Linear(nodes, nodes))
         self.common_path = nn.Sequential(
             nn.Linear(2 * nodes, mix_nodes), nn.Tanh(), nn.Linear(mix_nodes, 1)
         )
@@ -318,6 +307,7 @@ class PathCritic(nn.Module):
                 nn.init.zeros_(module.bias)
 
     def forward(self, observation: torch.Tensor, action: torch.Tensor) -> torch.Tensor:
+        """State-action value of ``(observation, action)``."""
         joined = torch.cat(
             [
                 self.observation_path((observation - self.centre) / INPUT_SCALE),
@@ -349,9 +339,7 @@ def make_ddpg_actor(
         ValueError: If ``policy_variant`` is neither ``"linear"`` nor ``"nonlinear"``.
     """
     if policy_variant not in ("linear", "nonlinear"):
-        raise ValueError(
-            f"policy_variant must be 'linear' or 'nonlinear', got {policy_variant!r}"
-        )
+        raise ValueError(f"policy_variant must be 'linear' or 'nonlinear', got {policy_variant!r}")
     net = (
         LinearActorNet(obs_dim, action_high, rule=rule)
         if policy_variant == "linear"
@@ -372,9 +360,7 @@ def make_sac_actor(obs_dim: int, hidden: Sequence[int]) -> ProbabilisticActor:
         NormalParamExtractor(),
     )
     return ProbabilisticActor(
-        module=TensorDictModule(
-            net, in_keys=["observation"], out_keys=["loc", "scale"]
-        ),
+        module=TensorDictModule(net, in_keys=["observation"], out_keys=["loc", "scale"]),
         in_keys=["loc", "scale"],
         spec=ACTION_SPEC,
         distribution_class=TanhNormal,
@@ -397,9 +383,8 @@ class DeterministicPolicy(nn.Module):
 
     @torch.no_grad()
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
-        td = TensorDict(
-            {"observation": obs.to(torch.float32)}, batch_size=obs.shape[:-1]
-        )
+        """Normalised action at ``obs`` without exploration, clipped to ``[-1, 1]``."""
+        td = TensorDict({"observation": obs.to(torch.float32)}, batch_size=obs.shape[:-1])
         with set_exploration_type(ExplorationType.DETERMINISTIC):
             return self.actor(td)["action"].clamp(-1.0, 1.0)
 
@@ -453,17 +438,11 @@ class TabularQPolicy(nn.Module):
             else torch.as_tensor(action_grid, dtype=torch.float64)
         )
         if grid.ndim != 1 or grid.numel() < 2:
-            raise ValueError(
-                "action_grid must be one-dimensional with at least two rates"
-            )
+            raise ValueError("action_grid must be one-dimensional with at least two rates")
         y_e = torch.as_tensor(list(y_edges), dtype=torch.float64)
         pi_e = torch.as_tensor(list(pi_edges), dtype=torch.float64)
         for label, edges in (("y_edges", y_e), ("pi_edges", pi_e)):
-            if (
-                edges.ndim != 1
-                or edges.numel() < 1
-                or bool((edges[1:] <= edges[:-1]).any())
-            ):
+            if edges.ndim != 1 or edges.numel() < 1 or bool((edges[1:] <= edges[:-1]).any()):
                 raise ValueError(f"{label} must be a non-empty increasing sequence")
         self.action_high = float(action_high)
         self.fallback = fallback
@@ -472,15 +451,11 @@ class TabularQPolicy(nn.Module):
         self.register_buffer("pi_edges", pi_e)
         self.register_buffer(
             "Q",
-            torch.zeros(
-                y_e.numel() + 1, pi_e.numel() + 1, grid.numel(), dtype=torch.float64
-            ),
+            torch.zeros(y_e.numel() + 1, pi_e.numel() + 1, grid.numel(), dtype=torch.float64),
         )
         self.register_buffer(
             "N",
-            torch.zeros(
-                y_e.numel() + 1, pi_e.numel() + 1, grid.numel(), dtype=torch.long
-            ),
+            torch.zeros(y_e.numel() + 1, pi_e.numel() + 1, grid.numel(), dtype=torch.long),
         )
 
     @property
@@ -515,6 +490,7 @@ class TabularQPolicy(nn.Module):
 
     @torch.no_grad()
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
+        """Greedy normalised action at ``obs``."""
         return self.action_for(self.greedy_index(obs))
 
 

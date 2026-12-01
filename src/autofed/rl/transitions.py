@@ -68,12 +68,8 @@ class Transition(nn.Module):
         super().__init__()
         for label, value in (("sigma_y", sigma_y), ("sigma_pi", sigma_pi)):
             if not (math.isfinite(value) and value >= 0.0):
-                raise ValueError(
-                    f"{label} must be finite and non-negative, got {value!r}"
-                )
-        self.register_buffer(
-            "sigma", torch.tensor([sigma_y, sigma_pi], dtype=ENV_DTYPE)
-        )
+                raise ValueError(f"{label} must be finite and non-negative, got {value!r}")
+        self.register_buffer("sigma", torch.tensor([sigma_y, sigma_pi], dtype=ENV_DTYPE))
 
     def initial_hidden(
         self, batch_size: torch.Size, index: torch.Tensor | None = None
@@ -90,6 +86,7 @@ class Transition(nn.Module):
     def forward(
         self, state: torch.Tensor, eps: torch.Tensor, hidden: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        """Next-quarter ``(y_new, pi_new, hidden_new)``; the class docstring gives the shapes."""
         raise NotImplementedError
 
 
@@ -111,9 +108,7 @@ class RecursiveLinearTransition(Transition):
         self.label = spec.label
         self.register_buffer(
             "b_y",
-            torch.tensor(
-                spec.series("y").reindex(list(REGRESSORS_Y)).to_numpy(), dtype=ENV_DTYPE
-            ),
+            torch.tensor(spec.series("y").reindex(list(REGRESSORS_Y)).to_numpy(), dtype=ENV_DTYPE),
         )
         self.register_buffer(
             "b_pi",
@@ -127,6 +122,7 @@ class RecursiveLinearTransition(Transition):
     def forward(
         self, state: torch.Tensor, eps: torch.Tensor, hidden: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        """Output gap first, then inflation given the realised output gap; ``hidden`` passes through."""
         y_new = self.b_y[0] + state @ self.b_y[1:] + self.sigma[0] * eps[..., 0]
         pi_new = (
             self.b_pi[0]
@@ -142,9 +138,7 @@ def _scaler_affine(scaler: Any, label: str) -> tuple[torch.Tensor, torch.Tensor]
     if not getattr(scaler, "fitted_", False):
         raise RuntimeError(f"scaler {label} is not fitted")
     if bool((scaler.data_range_ < scaler.eps).any()):
-        raise ValueError(
-            f"scaler {label} has a constant feature; its affine map is not invertible"
-        )
+        raise ValueError(f"scaler {label} has a constant feature; its affine map is not invertible")
     return (
         scaler.scale_.detach().to(dtype=ENV_DTYPE, device=ENV_DEVICE).clone(),
         scaler.min_.detach().to(dtype=ENV_DTYPE, device=ENV_DEVICE).clone(),
@@ -197,36 +191,27 @@ class NARXTransition(Transition):
             self.register_buffer(f"{label}_scale", scale)
             self.register_buffer(f"{label}_offset", offset)
         lo, hi = economy.x_scaler_y.feature_range
-        self.register_buffer(
-            "x_range", torch.tensor([float(lo), float(hi)], dtype=ENV_DTYPE)
-        )
+        self.register_buffer("x_range", torch.tensor([float(lo), float(hi)], dtype=ENV_DTYPE))
 
-    def _scaled(
-        self, x: torch.Tensor, scale: torch.Tensor, offset: torch.Tensor
-    ) -> torch.Tensor:
+    def _scaled(self, x: torch.Tensor, scale: torch.Tensor, offset: torch.Tensor) -> torch.Tensor:
         z = x * scale + offset
-        return (
-            z.clamp(float(self.x_range[0]), float(self.x_range[1]))
-            if self.clamp_inputs
-            else z
-        )
+        return z.clamp(float(self.x_range[0]), float(self.x_range[1])) if self.clamp_inputs else z
 
     def forward(
         self, state: torch.Tensor, eps: torch.Tensor, hidden: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        """Both networks on scaled inputs, inflation given the realised output gap; ``hidden`` passes through."""
         y_scaled = self.net_y(
             self._scaled(state[..., self._Y_INPUTS], self.xs_y_scale, self.xs_y_offset)
         )
-        y_new = ((y_scaled - self.ys_y_offset) / self.ys_y_scale)[..., 0] + self.sigma[
-            0
-        ] * eps[..., 0]
-        feat_pi = torch.cat([y_new.unsqueeze(-1), state[..., self._PI_INPUTS]], dim=-1)
-        pi_scaled = self.net_pi(
-            self._scaled(feat_pi, self.xs_pi_scale, self.xs_pi_offset)
-        )
-        pi_new = ((pi_scaled - self.ys_pi_offset) / self.ys_pi_scale)[
+        y_new = ((y_scaled - self.ys_y_offset) / self.ys_y_scale)[..., 0] + self.sigma[0] * eps[
             ..., 0
-        ] + self.sigma[1] * eps[..., 1]
+        ]
+        feat_pi = torch.cat([y_new.unsqueeze(-1), state[..., self._PI_INPUTS]], dim=-1)
+        pi_scaled = self.net_pi(self._scaled(feat_pi, self.xs_pi_scale, self.xs_pi_offset))
+        pi_new = ((pi_scaled - self.ys_pi_offset) / self.ys_pi_scale)[..., 0] + self.sigma[1] * eps[
+            ..., 1
+        ]
         return y_new, pi_new, hidden
 
 
@@ -248,23 +233,13 @@ class NSSMTransition(Transition):
     def __init__(self, economy: NSSMEconomy, train: pd.DataFrame | None = None) -> None:
         super().__init__(economy.sigma_y, economy.sigma_pi)
         self.model = _frozen_copy(economy.model)
-        h_y0 = (
-            economy.terminal_y.detach()
-            .reshape(-1)
-            .to(dtype=ENV_DTYPE, device=ENV_DEVICE)
-        )
-        h_pi0 = (
-            economy.terminal_pi.detach()
-            .reshape(-1)
-            .to(dtype=ENV_DTYPE, device=ENV_DEVICE)
-        )
+        h_y0 = economy.terminal_y.detach().reshape(-1).to(dtype=ENV_DTYPE, device=ENV_DEVICE)
+        h_pi0 = economy.terminal_pi.detach().reshape(-1).to(dtype=ENV_DTYPE, device=ENV_DEVICE)
         if (
             h_y0.numel() != self.model.W_h_y.in_features
             or h_pi0.numel() != self.model.W_h_pi.in_features
         ):
-            raise ValueError(
-                "anchored latent states do not match the NSSM state dimensions"
-            )
+            raise ValueError("anchored latent states do not match the NSSM state dimensions")
         self._dim_y = int(h_y0.numel())
         self.hidden_dim = int(h_y0.numel() + h_pi0.numel())
         self.register_buffer("h0", torch.cat([h_y0, h_pi0]))
@@ -283,6 +258,7 @@ class NSSMTransition(Transition):
     def initial_hidden(
         self, batch_size: torch.Size, index: torch.Tensor | None = None
     ) -> torch.Tensor:
+        """Latent state of each start quarter; the anchored terminal state when ``index`` is ``None``."""
         if index is None:
             return self.h0.expand(*batch_size, -1).clone()
         return self.h_path[index.clamp(0, self.h_path.shape[0] - 1)].clone()
@@ -290,17 +266,18 @@ class NSSMTransition(Transition):
     def forward(
         self, state: torch.Tensor, eps: torch.Tensor, hidden: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        """Advance both blocks one quarter and return the new latent state.
+
+        Raises:
+            ValueError: If ``hidden`` is ``None``.
+        """
         if hidden is None:
             raise ValueError("NSSMTransition needs the latent state")
         m = self.model
         h_y, h_pi = hidden[..., : self._dim_y], hidden[..., self._dim_y :]
-        h_y = m.activation(
-            m.W_h_y(h_y) + m.W_x_y(state)
-        )  # STATE_NAMES is the block's input order
+        h_y = m.activation(m.W_h_y(h_y) + m.W_x_y(state))  # STATE_NAMES is the block's input order
         y_new = m.W_o_y(h_y)[..., 0] + self.sigma[0] * eps[..., 0]
-        x_pi = torch.cat(
-            [y_new.unsqueeze(-1), state], dim=-1
-        )  # realised contemporaneous y first
+        x_pi = torch.cat([y_new.unsqueeze(-1), state], dim=-1)  # realised contemporaneous y first
         h_pi = m.activation(m.W_h_pi(h_pi) + m.W_x_pi(x_pi))
         pi_new = m.W_o_pi(h_pi)[..., 0] + self.sigma[1] * eps[..., 1]
         return y_new, pi_new, torch.cat([h_y, h_pi], dim=-1)

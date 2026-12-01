@@ -36,9 +36,7 @@ def lab() -> rl.PolicyLab:
         q_episodes=10,
         economies=("SVAR",),
     )
-    return rl.PolicyLab(
-        config, {"SVAR": rl.RecursiveLinearTransition(lin.PAPER_TABLE9)}, train
-    )
+    return rl.PolicyLab(config, {"SVAR": rl.RecursiveLinearTransition(lin.PAPER_TABLE9)}, train)
 
 
 def test_config_round_trip(tmp_path) -> None:
@@ -48,9 +46,7 @@ def test_config_round_trip(tmp_path) -> None:
     assert rl.RLConfig.load(config.save(tmp_path / "config.json")) == config
     # H&T's reward has no smoothing term, so by default the policy does not observe the lagged rate
     assert (
-        config.economies == ("SVAR", "NARX")
-        and config.omega_di == 0.0
-        and not config.observes_rate
+        config.economies == ("SVAR", "NARX") and config.omega_di == 0.0 and not config.observes_rate
     )
     assert (
         rl.RLConfig(omega_di=0.5).observes_rate
@@ -86,12 +82,8 @@ def test_reward_matches_formula(lab: rl.PolicyLab) -> None:
     cfg = lab.config
     t = lambda v: torch.tensor([v], dtype=torch.float64)
     # H&T eq. 14: a rate change costs nothing
-    assert float(rl.cb_reward(cfg, t(3.0), t(1.0), t(4.0), t(3.0))) == pytest.approx(
-        -(0.5 + 0.5)
-    )
-    assert float(rl.cb_reward(cfg, t(3.0), t(1.0), t(9.0), t(3.0))) == pytest.approx(
-        -(0.5 + 0.5)
-    )
+    assert float(rl.cb_reward(cfg, t(3.0), t(1.0), t(4.0), t(3.0))) == pytest.approx(-(0.5 + 0.5))
+    assert float(rl.cb_reward(cfg, t(3.0), t(1.0), t(9.0), t(3.0))) == pytest.approx(-(0.5 + 0.5))
     # the smoothing extension adds omega_di times the squared change
     assert float(
         rl.cb_reward(replace(cfg, omega_di=0.5), t(3.0), t(1.0), t(4.0), t(3.0))
@@ -111,14 +103,9 @@ def test_reward_matches_formula(lab: rl.PolicyLab) -> None:
 def test_environment_and_common_shocks(lab: rl.PolicyLab) -> None:
     lab.check("SVAR")
     assert (
-        lab.make_env("SVAR", observation_lag=True)
-        .observation_spec["observation"]
-        .shape[-1]
-        == 4
+        lab.make_env("SVAR", observation_lag=True).observation_spec["observation"].shape[-1] == 4
     )  # x2 as in H&T
-    smoothing = rl.PolicyLab(
-        replace(lab.config, omega_di=0.5), lab.transitions, lab.train
-    )
+    smoothing = rl.PolicyLab(replace(lab.config, omega_di=0.5), lab.transitions, lab.train)
     env = smoothing.make_env("SVAR", observation_lag=True)
     assert env.observation_spec["observation"].shape[-1] == 5  # x2 plus i_{t-1}
     td = env.reset()
@@ -175,9 +162,7 @@ def test_transmission_check(lab: rl.PolicyLab) -> None:
     response = lab.transmission("SVAR", horizon=8)
     assert list(response.columns) == ["dy", "dpi", "cum_dpi"] and len(response) == 8
     # H&T Table 9: the first-lag rate coefficient in the output-gap equation is positive, inflation falls
-    assert response.loc[1, "dy"] == pytest.approx(
-        lin.PAPER_TABLE9.coef_y["i_lag1"], abs=1e-9
-    )
+    assert response.loc[1, "dy"] == pytest.approx(lin.PAPER_TABLE9.coef_y["i_lag1"], abs=1e-9)
     assert response.loc[8, "dpi"] < 0.0
     table = lab.transmission_table(horizons=(1, 8))
     assert bool(table.loc["SVAR", "Passes"]) and lab.passing_economies() == ("SVAR",)
@@ -190,9 +175,7 @@ def test_steady_state_reward_is_evaluated_at_the_fixed_point(lab: rl.PolicyLab) 
     assert ss is not None
     pi, y, i = ss
     assert i == pytest.approx(max(0.0, 1.0 + 1.5 * pi + 0.5 * y), abs=1e-6)
-    reward = lab.steady_state_reward(
-        rule, "SVAR", observation_lag=False, observe_rate=False
-    )
+    reward = lab.steady_state_reward(rule, "SVAR", observation_lag=False, observe_rate=False)
     expected = float(
         rl.cb_reward(
             lab.config,
@@ -204,21 +187,15 @@ def test_steady_state_reward_is_evaluated_at_the_fixed_point(lab: rl.PolicyLab) 
     )
     assert reward == pytest.approx(expected)
     assert math.isfinite(
-        lab.evaluation_reward(
-            rule, "SVAR", observation_lag=False, observe_rate=False, episodes=2
-        )
+        lab.evaluation_reward(rule, "SVAR", observation_lag=False, observe_rate=False, episodes=2)
     )
 
-    class Explosive(
-        torch.nn.Module
-    ):  # i = 15 whenever pi > 2, 0 otherwise: no fixed point
+    class Explosive(torch.nn.Module):  # i = 15 whenever pi > 2, 0 otherwise: no fixed point
         def forward(self, obs: torch.Tensor) -> torch.Tensor:
             return torch.where(obs[..., 1:2] > 2.0, 1.0, -1.0).to(torch.float32)
 
     assert (
-        lab.steady_state_reward(
-            Explosive(), "SVAR", observation_lag=False, observe_rate=False
-        )
+        lab.steady_state_reward(Explosive(), "SVAR", observation_lag=False, observe_rate=False)
         == -math.inf
     )
 
@@ -228,9 +205,7 @@ def test_actors_start_at_tr93_in_rate_units() -> None:
     x1 = torch.tensor([[0.0, 2.0], [1.0, 4.0], [-2.0, 1.0]])
     linear = rl.LinearActorNet(2, 15.0)
     # the parameters are H&T's Table 3 coefficients: (beta_y, beta_pi) and alpha_0
-    assert linear.mu.weight.tolist() == [[0.5, 1.5]] and linear.mu.bias.tolist() == [
-        1.0
-    ]
+    assert linear.mu.weight.tolist() == [[0.5, 1.5]] and linear.mu.bias.tolist() == [1.0]
     assert torch.allclose(linear.rate(x1)[:, 0], tr93(x1[:, 0], x1[:, 1]))
     assert torch.allclose(
         rl.normalised_to_rate(linear(x1)[:, 0].double(), 15.0).float(),
@@ -240,16 +215,12 @@ def test_actors_start_at_tr93_in_rate_units() -> None:
     # x2: each response split equally over the current value and its lag; a lagged rate gets no weight
     lagged = rl.LinearActorNet(5, 15.0)
     assert lagged.mu.weight.tolist() == [[0.25, 0.25, 0.75, 0.75, 0.0]]
-    assert lagged.rate(
-        torch.tensor([[1.0, 1.0, 4.0, 4.0, 9.0]])
-    ).item() == pytest.approx(7.5)
+    assert lagged.rate(torch.tensor([[1.0, 1.0, 4.0, 4.0, 9.0]])).item() == pytest.approx(7.5)
     # the non-linear actor reproduces the rule around the targets, whatever the number of tanh units
     for nodes in (1, 4, 10):
         nonlinear = rl.NonlinearActorNet(2, nodes, 15.0)
         assert nonlinear.rate(torch.tensor([[0.0, 2.0]])).item() == pytest.approx(4.0)
-        assert torch.allclose(
-            nonlinear.rate(x1)[:, 0], tr93(x1[:, 0], x1[:, 1]), atol=0.15
-        )
+        assert torch.allclose(nonlinear.rate(x1)[:, 0], tr93(x1[:, 0], x1[:, 1]), atol=0.15)
     with pytest.raises(ValueError):
         rl.NonlinearActorNet(2, 0, 15.0)
     with pytest.raises(ValueError):
@@ -259,9 +230,9 @@ def test_actors_start_at_tr93_in_rate_units() -> None:
 def test_actor_is_unbounded_and_keeps_its_gradient() -> None:
     actor = rl.LinearActorNet(2, 15.0)
     obs = torch.tensor([[-8.0, -3.0]])  # TR93 prescribes -7.5 percent here
-    assert actor.rate(obs).item() == pytest.approx(-7.5) and actor(
-        obs
-    ).item() == pytest.approx(-2.0)
+    assert actor.rate(obs).item() == pytest.approx(-7.5) and actor(obs).item() == pytest.approx(
+        -2.0
+    )
     # the environment's clip makes the realised rate zero, and the gradient is not cut inside the actor
     assert float(rl.normalised_to_rate(actor(obs)[0].double(), 15.0)) == 0.0
     actor(obs).sum().backward()
@@ -272,8 +243,7 @@ def test_critic_mixes_state_and_action() -> None:
     torch.manual_seed(0)
     critic = rl.PathCritic(2, 1)
     assert (
-        len(critic.common_path) == 3
-        and critic.common_path[0].out_features == rl.CRITIC_MIX_NODES
+        len(critic.common_path) == 3 and critic.common_path[0].out_features == rl.CRITIC_MIX_NODES
     )
     obs = torch.tensor([[0.0, 2.0], [2.0, 5.0]])
     action = torch.tensor([[-0.5], [0.5]])
@@ -310,12 +280,8 @@ def test_episode_tracker_filter(lab: rl.PolicyLab) -> None:
     tracker.observe(
         frames(-10.0, 5, True), checkpoint=False
     )  # warm-up: counted, never checkpointed
-    tracker.observe(
-        frames(-10.0, 5, True)
-    )  # qualifies: ER/ES = -2 > -4, in band before T
-    tracker.observe(
-        frames(-10.0, lab.config.t_max, False)
-    )  # truncated outside the band: excluded
+    tracker.observe(frames(-10.0, 5, True))  # qualifies: ER/ES = -2 > -4, in band before T
+    tracker.observe(frames(-10.0, lab.config.t_max, False))  # truncated outside the band: excluded
     tracker.observe(frames(-30.0, 5, True))  # ER/ES = -6: excluded
     tracker.observe(frames(-1.0, 1, True))  # one step: excluded
     assert len(tracker.episode_rewards) == 5 and len(tracker.candidates) == 1
@@ -345,9 +311,7 @@ def test_tabular_policy_bins_and_fallback() -> None:
 
 def test_training_and_cell_round_trip(lab: rl.PolicyLab, tmp_path) -> None:
     ddpg, log = rl.train_ddpg_cell(lab, "SVAR", "x1", "linear")
-    assert (
-        len(log) == len(lab.config.critic_node_grid) and ddpg.label == "DDPG x1 linear"
-    )
+    assert len(log) == len(lab.config.critic_node_grid) and ddpg.label == "DDPG x1 linear"
     assert set(log.columns) == {
         "Critic nodes",
         "Actor nodes",
@@ -364,10 +328,7 @@ def test_training_and_cell_round_trip(lab: rl.PolicyLab, tmp_path) -> None:
     for cell in cells:
         obs = torch.randn(9, cell.obs_dim)
         rate = cell.rate(obs)
-        assert (
-            torch.allclose(rate, loaded[cell.algo].rate(obs))
-            and float(rate.min()) >= 0.0
-        )
+        assert torch.allclose(rate, loaded[cell.algo].rate(obs)) and float(rate.min()) >= 0.0
         assert float(rate.max()) <= lab.config.action_high
         assert loaded[cell.algo].lagged_rate == cell.lagged_rate
     fit = rl.linearise_policy(ddpg)
@@ -383,9 +344,7 @@ def test_training_and_cell_round_trip(lab: rl.PolicyLab, tmp_path) -> None:
     )
     assert lab.loss_table({"SVAR": lab.simulate_policies("SVAR", cells)}).shape[0] == 7
     assert (
-        lab.loss_table(
-            {"SVAR": lab.simulate_policies("SVAR", cells, shocks="historical")}
-        ).shape[0]
+        lab.loss_table({"SVAR": lab.simulate_policies("SVAR", cells, shocks="historical")}).shape[0]
         == 7
     )
 
@@ -409,22 +368,18 @@ def test_smoothing_extension_trains_with_the_lagged_rate(lab: rl.PolicyLab) -> N
     cell, _ = rl.train_ddpg_cell(smoothing, "SVAR", "x1", "linear")
     assert cell.obs_dim == 3 and cell.lagged_rate
     assert math.isfinite(
-        smoothing.loss(
-            smoothing.counterfactual("SVAR", cell.policy, observation_lag=False)
-        )["Loss"]
+        smoothing.loss(smoothing.counterfactual("SVAR", cell.policy, observation_lag=False))["Loss"]
     )
 
 
 def test_historical_shocks_reproduce_the_data(lab: rl.PolicyLab) -> None:
     shocks = lab.structural_shocks("SVAR")
     data = lab.data
-    assert shocks.shape == (len(lab.train), 2) and bool(
-        (shocks[: rl.N_INIT] == 0).all()
-    )
+    assert shocks.shape == (len(lab.train), 2) and bool((shocks[: rl.N_INIT] == 0).all())
     # they are the structural residuals of the linear module, in innovation standard deviations
-    residuals = lin.structural_residuals(lab.train, lin.PAPER_TABLE9)[
-        ["y", "pi"]
-    ].to_numpy()[rl.N_INIT :]
+    residuals = lin.structural_residuals(lab.train, lin.PAPER_TABLE9)[["y", "pi"]].to_numpy()[
+        rl.N_INIT :
+    ]
     sigma = lab.transitions["SVAR"].sigma.numpy()
     assert np.allclose(shocks[rl.N_INIT :].numpy() * sigma, residuals, atol=1e-9)
 
@@ -480,15 +435,11 @@ def test_historical_shocks_reproduce_the_data(lab: rl.PolicyLab) -> None:
             + residuals[t - 2, 1]
         )
         i[t] = np.clip(1.0 + 1.5 * pi[t] + 0.5 * y[t], 0.0, 15.0)
-    assert np.allclose(
-        path[["y", "pi", "i"]].to_numpy(), np.column_stack([y, pi, i]), atol=1e-4
-    )
+    assert np.allclose(path[["y", "pi", "i"]].to_numpy(), np.column_stack([y, pi, i]), atol=1e-4)
     # drawn and historical shocks give different paths, and an unknown kind is refused
     assert not np.allclose(
         path["y"],
-        lab.counterfactual("SVAR", rule, observation_lag=False, observe_rate=False)[
-            "y"
-        ],
+        lab.counterfactual("SVAR", rule, observation_lag=False, observe_rate=False)["y"],
     )
     with pytest.raises(ValueError):
         lab.counterfactual("SVAR", rule, observation_lag=False, shocks="bootstrap")  # type: ignore[arg-type]
@@ -511,9 +462,7 @@ def test_saturated_candidates_are_not_selected(lab: rl.PolicyLab) -> None:
     actor.load_state_dict(pinned)
     assert lab.saturation(policy, observation_lag=False) == 1.0
     assert (
-        lab.saturation(
-            lab.reference_rules()["TR93"], observation_lag=True, observe_rate=False
-        )
+        lab.saturation(lab.reference_rules()["TR93"], observation_lag=True, observe_rate=False)
         < 0.1
     )
     candidates = [
@@ -540,18 +489,19 @@ def test_rs99_published_model() -> None:
     table = rl.rs99_table(
         {"TR93": {"beta_pi_0": 1.5, "beta_y_0": 0.5}, "passive": {"beta_pi_0": 0.2}}
     )
-    assert table.loc[
-        "TR93", ["var(pi)", "var(y)", "var(Delta i)", "Mean"]
-    ].tolist() == [1.0, 1.0, 1.0, 1.0]
+    assert table.loc["TR93", ["var(pi)", "var(y)", "var(Delta i)", "Mean"]].tolist() == [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+    ]
     assert np.isinf(table.loc["passive", "Mean"]) and table.loc["passive", "rho"] >= 1.0
     F = rl.build_rs99_F({"beta_pi_0": 1.5, "beta_y_0": 0.5})
     assert F.shape == (9, 9) and torch.allclose(
         F[2, 2:6], torch.tensor([0.70, -0.10, 0.28, 0.12], dtype=torch.float64)
     )
     # the four-quarter average rate: one quarter of i_t = K z_t plus one quarter of each stored lag
-    assert F[0, 6] == pytest.approx(-0.10 / 4) and F[0, 0] == pytest.approx(
-        1.16 - 0.10 * 0.5 / 4
-    )
+    assert F[0, 6] == pytest.approx(-0.10 / 4) and F[0, 0] == pytest.approx(1.16 - 0.10 * 0.5 / 4)
     assert F[0, 2] == pytest.approx(-0.10 * 1.5 / 4 + 0.10 / 4)
     Q = torch.eye(9, dtype=torch.float64)
     V = rl.solve_discrete_lyapunov(F, Q)

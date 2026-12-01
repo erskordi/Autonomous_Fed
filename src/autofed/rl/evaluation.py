@@ -100,9 +100,7 @@ def linearise_policy(
         Y, YL, PI, PIL = torch.meshgrid(y_grid, y_grid, pi_grid, pi_grid, indexing="ij")
         y, y_lag, pi, pi_lag = (g.reshape(-1) for g in (Y, YL, PI, PIL))
         rate = cell.rate(
-            _grid_observations(
-                y, pi, cell, y_lag=y_lag, pi_lag=pi_lag, rate_level=rate_level
-            )
+            _grid_observations(y, pi, cell, y_lag=y_lag, pi_lag=pi_lag, rate_level=rate_level)
         )
         X = torch.stack([torch.ones_like(pi), pi, pi_lag, y, y_lag], dim=-1)
     else:
@@ -112,9 +110,7 @@ def linearise_policy(
         X = torch.stack([torch.ones_like(pi), pi, y], dim=-1)
     coef = torch.linalg.lstsq(X, rate.unsqueeze(-1)).solution.squeeze(-1)
     resid = rate - X @ coef
-    r2 = 1.0 - float(resid.var(correction=0)) / max(
-        float(rate.var(correction=0)), 1e-12
-    )
+    r2 = 1.0 - float(resid.var(correction=0)) / max(float(rate.var(correction=0)), 1e-12)
     if with_lags:
         return {
             "alpha0": float(coef[0]),

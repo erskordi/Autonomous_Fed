@@ -73,9 +73,7 @@ _RS99_PI_Y: Final = 0.14  # y_t in the inflation equation
 _RS99_R: Final = 0.10  # real-rate coefficient
 _N: Final = len(RS99_STATE)
 _SHOCK_COV: Final = torch.diag(
-    torch.tensor(
-        [RS99_SIGMA_Y**2, 0.0, RS99_SIGMA_PI**2] + [0.0] * (_N - 3), dtype=torch.float64
-    )
+    torch.tensor([RS99_SIGMA_Y**2, 0.0, RS99_SIGMA_PI**2] + [0.0] * (_N - 3), dtype=torch.float64)
 )
 
 
@@ -138,9 +136,7 @@ def rs99_variances(coeffs: Mapping[str, float]) -> dict[str, float] | None:
         return None
     V = solve_discrete_lyapunov(F, _SHOCK_COV)
     K = rs99_rule_vector(coeffs)
-    var_di = float(
-        K @ (2.0 * V - F @ V - V @ F.T) @ K
-    )  # var(Delta i) = K (2V - FV - VF') K'
+    var_di = float(K @ (2.0 * V - F @ V - V @ F.T) @ K)  # var(Delta i) = K (2V - FV - VF') K'
     return {
         "var_pi": float(V[2, 2]),
         "var_y": float(V[0, 0]),
@@ -176,9 +172,7 @@ def rs99_table(
         )
     rows = {}
     for label, res in results.items():
-        rho = float(
-            torch.linalg.eigvals(build_rs99_F(policy_coeffs[label])).abs().max()
-        )
+        rho = float(torch.linalg.eigvals(build_rs99_F(policy_coeffs[label])).abs().max())
         if res is None:
             rows[label] = {
                 "var(pi)": math.inf,

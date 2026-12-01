@@ -118,9 +118,7 @@ class NotebookSession:
         dpi: int = 300,
     ) -> None:
         if not stem or stem.endswith(".ipynb"):
-            raise ValueError(
-                f"stem must be the notebook file name without extension, got {stem!r}"
-            )
+            raise ValueError(f"stem must be the notebook file name without extension, got {stem!r}")
         if number < 0:
             raise ValueError(f"number must be non-negative, got {number}")
         self.stem = stem
@@ -155,19 +153,13 @@ class NotebookSession:
         self, kind: Kind, slug: str, title: str, note: str | None, suffix: str
     ) -> Exhibit:
         if not _SLUG.match(slug):
-            raise ValueError(
-                f"slug must be lower-case words joined by underscores, got {slug!r}"
-            )
+            raise ValueError(f"slug must be lower-case words joined by underscores, got {slug!r}")
         if not title.strip():
             raise ValueError("every exhibit needs a title")
         numbers = self._numbers[kind]
-        number = numbers.setdefault(
-            slug, len(numbers) + 1
-        )  # re-running a cell keeps its number
+        number = numbers.setdefault(slug, len(numbers) + 1)  # re-running a cell keeps its number
         file = f"{_PREFIX[kind]}_{self.number:02d}_{number:02d}_{slug}{suffix}"
-        exhibit = Exhibit(
-            kind, number, self.label(kind, number), slug, title.strip(), note, file
-        )
+        exhibit = Exhibit(kind, number, self.label(kind, number), slug, title.strip(), note, file)
         self._exhibits[(kind, slug)] = exhibit
         manifest = {
             "notebook": self.stem,
@@ -234,9 +226,7 @@ class NotebookSession:
         exhibit = self._register("figure", slug, title, note, ".png")
         width_chars = max(int(fig.get_figwidth() * 11.5), 40)
         fig.suptitle(
-            "\n".join(
-                textwrap.wrap(f"{exhibit.label}: {exhibit.title}", width=width_chars)
-            ),
+            "\n".join(textwrap.wrap(f"{exhibit.label}: {exhibit.title}", width=width_chars)),
             fontsize=10.5,
             fontweight="bold",
             x=0.01,
@@ -292,9 +282,7 @@ class NotebookSession:
             frame, index=index, formats=formats, float_format=float_format
         )
         exhibit = self._register("table", slug, title, note, ".png")
-        frame.to_csv(
-            self.figure_dir / exhibit.file.replace(".png", ".csv"), index=index
-        )
+        frame.to_csv(self.figure_dir / exhibit.file.replace(".png", ".csv"), index=index)
         fig = _tables.render_table(
             header,
             rows,

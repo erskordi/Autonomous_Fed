@@ -91,18 +91,12 @@ def frame_to_cells(
         raise ValueError("row MultiIndex must have exactly two levels (group, row)")
 
     columns = [
-        " ".join(str(part) for part in col if str(part))
-        if isinstance(col, tuple)
-        else str(col)
+        " ".join(str(part) for part in col if str(part)) if isinstance(col, tuple) else str(col)
         for col in frame.columns
     ]
     header = ([str(frame.index.names[-1] or "")] if index else []) + columns
-    numeric = [
-        pd.api.types.is_numeric_dtype(frame.iloc[:, j]) for j in range(frame.shape[1])
-    ]
-    align = (["left"] if index else []) + [
-        "right" if flag else "left" for flag in numeric
-    ]
+    numeric = [pd.api.types.is_numeric_dtype(frame.iloc[:, j]) for j in range(frame.shape[1])]
+    align = (["left"] if index else []) + ["right" if flag else "left" for flag in numeric]
 
     rows: list[list[str]] = []
     groups: list[int] = []
@@ -173,9 +167,7 @@ def render_table(
     """
     n_cols = len(header)
     if len(align) != n_cols or any(len(row) != n_cols for row in rows):
-        raise ValueError(
-            "header, align and every row must have the same number of columns"
-        )
+        raise ValueError("header, align and every row must have the same number of columns")
     groups = set(group_rows)
 
     em = fontsize / 72.0
@@ -184,11 +176,7 @@ def render_table(
         (
             max(
                 [_display_len(header[j]) * _BOLD]
-                + [
-                    _display_len(row[j])
-                    for k, row in enumerate(rows)
-                    if k not in groups or j > 0
-                ]
+                + [_display_len(row[j]) for k, row in enumerate(rows) if k not in groups or j > 0]
                 + [4]
             )
             + _PAD_CHARS

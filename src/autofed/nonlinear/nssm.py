@@ -55,7 +55,7 @@ class TwoBlockNSSM(nn.Module):
 
     def __init__(
         self, state_dim_y: int, state_dim_pi: int, input_dim_y: int, input_dim_pi: int
-    ):
+    ) -> None:
         super().__init__()
 
         self.W_h_y = nn.Linear(state_dim_y, state_dim_y)
@@ -70,7 +70,8 @@ class TwoBlockNSSM(nn.Module):
 
         self.reset_parameters()
 
-    def reset_parameters(self):
+    def reset_parameters(self) -> None:
+        """Orthogonal state-transition weights; Glorot-uniform input and read-out weights."""
         nn.init.orthogonal_(self.W_h_y.weight)
         nn.init.orthogonal_(self.W_h_pi.weight)
 
@@ -86,6 +87,7 @@ class TwoBlockNSSM(nn.Module):
         x_y: torch.Tensor,
         x_pi: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """One step of both blocks: ``(h_y, h_pi, y_hat, pi_hat)`` from the lagged states and inputs."""
         h_y = self.activation(self.W_h_y(h_y) + self.W_x_y(x_y))
         y_t = self.W_o_y(h_y)
 
@@ -102,8 +104,7 @@ def run_two_block_nssm_sequence(
     h0_y: torch.Tensor,
     h0_pi: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """
-    Roll the two-block NSSM forward over the full sample.
+    """Roll the two-block NSSM forward over the full sample.
 
     Args:
         model: Fitted two-block NSSM model.
@@ -173,8 +174,7 @@ def build_full_nssm_inputs(
     dtype: torch.dtype = torch.float64,
     device: torch.device | None = None,
 ) -> FullNSSMInputs:
-    """
-    Build full-information NSSM input sequences.
+    """Build full-information NSSM input sequences.
 
     Output-gap block:
         s_t^y = [y_{t-1}, y_{t-2}, pi_{t-1}, pi_{t-2}, i_{t-1}, i_{t-2}]

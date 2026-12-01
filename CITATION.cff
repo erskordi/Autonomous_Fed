@@ -1,36 +1,54 @@
 cff-version: 1.2.0
-message: ""
-title: ""
-version: ""
-date-released:
-doi: ""
-url: "https://github.com/erskordi/Autonomous_Fed"
-repository-code: ""
-license:
+message: "If you use autofed in your research, please cite it as below."
+type: software
+title: "autofed: Reinforcement Learning for Monetary Policy"
+abstract: >-
+  Reinforcement learning for monetary policy: estimated linear and non-linear economies,
+  benchmark interest-rate rules, and learned reaction functions. A replication and extension
+  of Hinterlang and Tänzer (2021), "Optimal Monetary Policy Using Reinforcement Learning".
 authors:
-  - family-names: "Sunder"
-    given-names: "Nikhil"
+  - family-names: Sunder
+    given-names: Nikhil
+    email: nss106@miami.edu
+    affiliation: "Miami Herbert Business School, University of Miami"
     orcid: "https://orcid.org/0009-0007-3323-1760"
-  - family-names: "Skordilis"
-    given-names: "Erotokritos"
+  - family-names: Skordilis
+    given-names: Erotokritos
+    email: eskordilis@bus.miami.edu
+    affiliation: "Miami Herbert Business School, University of Miami"
     orcid: "https://orcid.org/0000-0003-1441-9630"
-  - family-names: "Delikouras"
-    given-names: "Stefanos"
+  - family-names: Delikouras
+    given-names: Stefanos
+    email: sdelikouras@bus.miami.edu
+    affiliation: "Miami Herbert Business School, University of Miami"
     orcid: "https://orcid.org/0000-0003-2118-2109"
+version: 0.0.2
+date-released: "2026-10-08"
+license: MIT
+repository-code: "https://github.com/erskordi/Autonomous_Fed"
+repository-artifact: "https://pypi.org/project/autofed/"
+url: "https://github.com/erskordi/Autonomous_Fed"
+keywords:
+  - monetary policy
+  - reinforcement learning
+  - structural vector autoregression
+  - state-space models
+  - macroeconomics
+  - Taylor rule
+  - central banking
 preferred-citation:
-  type: ""
-  title: ""
-  version:
-  year: ""
-  doi: ""
+  type: software
+  title: "autofed: Reinforcement Learning for Monetary Policy"
+  version: 0.0.2
+  year: 2026
   url: "https://github.com/erskordi/Autonomous_Fed"
   authors:
-    - family-names: "Sunder"
-      given-names: "Nikhil"
+    - family-names: Sunder
+      given-names: Nikhil
       orcid: "https://orcid.org/0009-0007-3323-1760"
-    - family-names: "Skordilis"
-      given-names: "Erotokritos"
+    - family-names: Skordilis
+      given-names: Erotokritos
       orcid: "https://orcid.org/0000-0003-1441-9630"
-    - family-names: "Delikouras"
-      given-names: "Stefanos"
+    - family-names: Delikouras
+      given-names: Stefanos
       orcid: "https://orcid.org/0000-0003-2118-2109"

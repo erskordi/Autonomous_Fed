@@ -146,15 +146,8 @@ class RLConfig:
         object.__setattr__(self, "economies", tuple(str(e) for e in self.economies))
         if not 0.0 < self.gamma <= 1.0:
             raise ValueError(f"gamma must be in (0, 1], got {self.gamma}")
-        if (
-            self.action_high <= 0
-            or self.t_max < 1
-            or self.total_timesteps < 1
-            or self.num_envs < 1
-        ):
-            raise ValueError(
-                "action_high, t_max, total_timesteps and num_envs must be positive"
-            )
+        if self.action_high <= 0 or self.t_max < 1 or self.total_timesteps < 1 or self.num_envs < 1:
+            raise ValueError("action_high, t_max, total_timesteps and num_envs must be positive")
         if (
             not self.critic_node_grid
             or not self.actor_node_grid
@@ -179,13 +172,8 @@ class RLConfig:
                 "learning_starts must be non-negative, batch_size positive and tau in (0, 1]"
             )
         if self.ddpg_lr <= 0 or self.sac_lr <= 0 or self.ddpg_noise_sigma < 0:
-            raise ValueError(
-                "learning rates must be positive and ddpg_noise_sigma non-negative"
-            )
-        if (
-            min(self.stop_pi_band, self.stop_y_band, self.penalty_band) <= 0
-            or self.omega_di < 0
-        ):
+            raise ValueError("learning rates must be positive and ddpg_noise_sigma non-negative")
+        if min(self.stop_pi_band, self.stop_y_band, self.penalty_band) <= 0 or self.omega_di < 0:
             raise ValueError(
                 "stopping and penalty bands must be positive and omega_di non-negative"
             )
@@ -223,14 +211,10 @@ class RLConfig:
         """
         source = Path(path)
         if not source.is_file():
-            raise ArtifactError(
-                f"{source} not found; run notebook 07_rl_environments first"
-            )
+            raise ArtifactError(f"{source} not found; run notebook 07_rl_environments first")
         try:
             raw = json.loads(source.read_text(encoding="utf-8"))
-            fields: dict[str, Any] = {
-                k: (math.inf if v == "inf" else v) for k, v in raw.items()
-            }
+            fields: dict[str, Any] = {k: (math.inf if v == "inf" else v) for k, v in raw.items()}
             return cls(**fields)
         except (TypeError, ValueError) as exc:
             raise ArtifactError(
@@ -238,9 +222,7 @@ class RLConfig:
             ) from exc
 
 
-def cb_penalty(
-    config: RLConfig, pi_next: torch.Tensor, y_next: torch.Tensor
-) -> torch.Tensor:
+def cb_penalty(config: RLConfig, pi_next: torch.Tensor, y_next: torch.Tensor) -> torch.Tensor:
     """The H&T penalty (fn. 7; fn. 13 of the 2021 version), element-wise and non-negative.
 
     ``penalty_weight * dev^2`` for each of ``pi - pi*`` and ``y`` whose absolute deviation exceeds
@@ -275,9 +257,7 @@ def cb_reward(
     return base - cb_penalty(config, pi_next, y_next)
 
 
-def is_terminal(
-    config: RLConfig, pi_next: torch.Tensor, y_next: torch.Tensor
-) -> torch.Tensor:
+def is_terminal(config: RLConfig, pi_next: torch.Tensor, y_next: torch.Tensor) -> torch.Tensor:
     """True where the macro state has reached the H&T stopping band."""
     return ((pi_next - config.pi_star).abs() < config.stop_pi_band) & (
         y_next.abs() < config.stop_y_band

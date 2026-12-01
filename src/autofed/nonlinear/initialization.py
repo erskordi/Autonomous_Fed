@@ -32,8 +32,7 @@ __all__ = ["nguyen_widrow_"]
 
 @torch.no_grad()
 def nguyen_widrow_(layer: nn.Linear, nonlinearity: str = "tanh") -> nn.Linear:
-    """
-    Apply Nguyen-Widrow initialization to a Linear layer.
+    """Apply Nguyen-Widrow initialization to a Linear layer.
 
     This is classically used for single-hidden-layer feedforward networks with
     bounded nonlinear activations such as tanh.
@@ -57,9 +56,7 @@ def nguyen_widrow_(layer: nn.Linear, nonlinearity: str = "tanh") -> nn.Linear:
     in_features = layer.in_features
 
     if out_features <= 0 or in_features <= 0:
-        raise ValueError(
-            "Linear layer must have positive in_features and out_features."
-        )
+        raise ValueError("Linear layer must have positive in_features and out_features.")
 
     layer.weight.uniform_(-0.5, 0.5)
 

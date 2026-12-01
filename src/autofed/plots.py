@@ -60,11 +60,7 @@ _LINESTYLES: Final[tuple[str, ...]] = ("--", ":", "-.", (0, (5, 1)))  # type: ig
 
 def timestamps(index: pd.Index) -> pd.DatetimeIndex:
     """Quarter-start timestamps of a quarterly ``PeriodIndex`` (or the index itself if already dates)."""
-    return (
-        index.to_timestamp()
-        if isinstance(index, pd.PeriodIndex)
-        else pd.DatetimeIndex(index)
-    )
+    return index.to_timestamp() if isinstance(index, pd.PeriodIndex) else pd.DatetimeIndex(index)
 
 
 def shade_window(ax: Axes, start: str, end: str, *, label: str | None = None) -> None:
@@ -174,9 +170,7 @@ def irf_grid(
     """
     k = len(names)
     if responses.ndim != 3 or responses.shape[1:] != (k, k):
-        raise ValueError(
-            f"responses must have shape (h, {k}, {k}), got {responses.shape}"
-        )
+        raise ValueError(f"responses must have shape (h, {k}, {k}), got {responses.shape}")
     shown = dict(labels or {n: n for n in names})
     horizon = np.arange(responses.shape[0])
     fig, axes = plt.subplots(k, k, figsize=(10.5, 7.2), sharex=True)
@@ -221,7 +215,7 @@ def policy_paths(
         ax.sharex(axes[0])
     for ax in axes[:-1]:
         ax.tick_params(labelbottom=False)
-    for ax, column, reference in zip(axes, ("i", "pi", "y"), (0.0, pi_star, 0.0)):
+    for ax, column, reference in zip(axes, ("i", "pi", "y"), (0.0, pi_star, 0.0), strict=True):
         if shade is not None and not relative_time:
             shade_window(ax, *shade)
         ax.axhline(reference, color=COLORS["grey"], lw=0.7)
@@ -252,9 +246,7 @@ def policy_paths(
                 label=name,
             )
         ax.set_ylabel(VARIABLE_LABELS[column])
-    axes[-1].set_xlabel(
-        "Quarters since the start of the path" if relative_time else "Quarter"
-    )
+    axes[-1].set_xlabel("Quarters since the start of the path" if relative_time else "Quarter")
     handles, labels = axes[0].get_legend_handles_labels()
     legend_ax.axis("off")
     legend_ax.legend(
@@ -300,9 +292,7 @@ def surface(
         )
     fig = plt.figure(figsize=(8.6, 6.2))
     ax = fig.add_subplot(111, projection="3d")
-    ax.plot_surface(
-        X, Y, Z, cmap="viridis", edgecolor="black", linewidth=0.35, alpha=0.95
-    )
+    ax.plot_surface(X, Y, Z, cmap="viridis", edgecolor="black", linewidth=0.35, alpha=0.95)
     ax.view_init(elev=elev, azim=azim)
     ax.set_xlabel(xlabel, labelpad=8)
     ax.set_ylabel(ylabel, labelpad=8)
@@ -348,11 +338,9 @@ def policy_surface_grid(
     )
     levels = np.linspace(0.0, rate_max, 16)
     filled = None
-    for ax, (title, (PI, Y, RATE)) in zip(axes.ravel(), panels.items()):
+    for ax, (title, (PI, Y, RATE)) in zip(axes.ravel(), panels.items(), strict=False):
         if style == "contour":
-            filled = ax.contourf(
-                PI, Y, RATE, levels=levels, cmap="viridis", extend="neither"
-            )
+            filled = ax.contourf(PI, Y, RATE, levels=levels, cmap="viridis", extend="neither")
         else:
             filled = ax.pcolormesh(
                 PI, Y, RATE, cmap="viridis", vmin=0.0, vmax=rate_max, shading="nearest"
@@ -368,9 +356,7 @@ def policy_surface_grid(
     for ax in axes[:, 0]:
         ax.set_ylabel("Output gap (percent)")
     if filled is not None:
-        fig.colorbar(
-            filled, ax=axes.ravel().tolist(), shrink=0.9, label="Policy rate (percent)"
-        )
+        fig.colorbar(filled, ax=axes.ravel().tolist(), shrink=0.9, label="Policy rate (percent)")
     return fig
 
 
@@ -395,10 +381,8 @@ def training_curves(
     fig, axes = plt.subplots(
         nrows, ncols, figsize=(2.7 * ncols + 0.4, 2.3 * nrows + 0.3), squeeze=False
     )
-    for ax, (title, returns) in zip(axes.ravel(), curves.items()):
-        smooth = (
-            pd.Series(list(returns), dtype=float).rolling(window, min_periods=1).mean()
-        )
+    for ax, (title, returns) in zip(axes.ravel(), curves.items(), strict=False):
+        smooth = pd.Series(list(returns), dtype=float).rolling(window, min_periods=1).mean()
         ax.plot(smooth.to_numpy(), color=COLORS["blue"], lw=1.1)
         ax.set_title(title, fontsize=8.5)
         ax.tick_params(labelsize=7.5)

@@ -86,9 +86,9 @@ class EquationFit:
         missing = [c for c in self.params.index if c not in X.columns]
         if missing:
             raise KeyError(f"design matrix lacks regressors {missing}")
-        values = X[list(self.params.index)].to_numpy(
+        values = X[list(self.params.index)].to_numpy(dtype=float) @ self.params.to_numpy(
             dtype=float
-        ) @ self.params.to_numpy(dtype=float)
+        )
         return pd.Series(values, index=X.index, name=f"{self.name}_hat")
 
     def summary_frame(self) -> pd.DataFrame:

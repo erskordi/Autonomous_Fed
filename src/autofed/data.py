@@ -108,8 +108,7 @@ class SampleConfig:
 
     def __post_init__(self) -> None:
         start, end, oos = (
-            pd.Period(p, "Q")
-            for p in (self.train_start, self.train_end, self.oos_start)
+            pd.Period(p, "Q") for p in (self.train_start, self.train_end, self.oos_start)
         )
         if not start < end < oos:
             raise ValueError("windows must satisfy train_start < train_end < oos_start")
@@ -135,9 +134,7 @@ class MacroPanel:
     data: pd.DataFrame
     config: SampleConfig = field(default_factory=SampleConfig)
     retrieved: str = ""
-    source: Mapping[str, str] = field(
-        default_factory=lambda: {k: v[0] for k, v in SERIES.items()}
-    )
+    source: Mapping[str, str] = field(default_factory=lambda: {k: v[0] for k, v in SERIES.items()})
 
     def __post_init__(self) -> None:
         frame = self.data
@@ -148,9 +145,7 @@ class MacroPanel:
         missing = [c for c in NAMES if c not in frame.columns]
         if missing:
             raise DataError(f"panel lacks columns {missing}")
-        if not frame.index.equals(
-            pd.period_range(frame.index[0], frame.index[-1], freq="Q")
-        ):
+        if not frame.index.equals(pd.period_range(frame.index[0], frame.index[-1], freq="Q")):
             raise DataError("panel has missing or unsorted quarters")
         if not np.isfinite(frame.loc[:, list(NAMES)].to_numpy(dtype=float)).all():
             raise DataError("panel contains missing or non-finite values in y, pi or i")
@@ -193,9 +188,9 @@ class MacroPanel:
     def tvp(self) -> pd.DataFrame:
         """``full`` preceded by the TVP training sample and the initial lags."""
         start = _position(self.data.index, pd.Period(self.config.train_start, "Q"))
-        return self.data.iloc[
-            start - (self.config.tvp_training_quarters + self.config.order) :
-        ][list(NAMES)].copy()
+        return self.data.iloc[start - (self.config.tvp_training_quarters + self.config.order) :][
+            list(NAMES)
+        ].copy()
 
     def save(self, directory: str | os.PathLike[str]) -> Path:
         """Write the panel (``macro_panel.csv``) and its metadata (``macro_panel.json``).
@@ -234,9 +229,7 @@ def load_macro_panel(directory: str | os.PathLike[str]) -> MacroPanel:
         config = SampleConfig(**meta["config"])
     except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise ArtifactError(f"macro panel in {source} is malformed: {exc}") from exc
-    return MacroPanel(
-        frame, config, str(meta.get("retrieved", "")), dict(meta.get("source", {}))
-    )
+    return MacroPanel(frame, config, str(meta.get("retrieved", "")), dict(meta.get("source", {})))
 
 
 def fetch_macro_panel(
@@ -279,10 +272,7 @@ def fetch_macro_panel(
             frequency="q",
             **options,
         )
-        if (
-            not isinstance(observations, pd.DataFrame)
-            or "value" not in observations.columns
-        ):
+        if not isinstance(observations, pd.DataFrame) or "value" not in observations.columns:
             raise DataError(
                 f"unexpected FRED response for {series_id}: {type(observations).__name__}"
             )

@@ -45,9 +45,7 @@ __all__ = [
 MIN_WINDOW = 11
 
 
-def fit_unrestricted_svar(
-    sample: np.ndarray, *, names: Sequence[str] = NAMES
-) -> tuple[Any, Any]:
+def fit_unrestricted_svar(sample: np.ndarray, *, names: Sequence[str] = NAMES) -> tuple[Any, Any]:
     """Fit the unrestricted recursive SVAR(2) on one sample with ``cultivars``.
 
     Returns:
@@ -74,9 +72,7 @@ def one_step_from(var: Any, svar: Any, X: np.ndarray, t: int) -> tuple[float, fl
     contemporaneous structural coefficient implied by the impact matrix.
     """
     constant = np.asarray(var.deterministic)[0]
-    pred = constant + sum(
-        var.coefficients[lag] @ X[t - 1 - lag] for lag in range(var.order)
-    )
+    pred = constant + sum(var.coefficients[lag] @ X[t - 1 - lag] for lag in range(var.order))
     a_y0 = float(svar.impact[1, 0] / svar.impact[0, 0])
     return float(pred[0]), float(pred[1] + a_y0 * (X[t, 0] - pred[0]))
 
@@ -88,9 +84,7 @@ def _frame(index: pd.Index) -> pd.DataFrame:
 def _first(frame: pd.DataFrame, start: str, minimum: int) -> int:
     period = pd.Period(start, "Q")
     if period not in frame.index:
-        raise KeyError(
-            f"{start} is not in the frame ({frame.index[0]} to {frame.index[-1]})"
-        )
+        raise KeyError(f"{start} is not in the frame ({frame.index[0]} to {frame.index[-1]})")
     position = frame.index.get_loc(period)
     if not isinstance(position, (int, np.integer)):
         raise TypeError(f"{start} occurs more than once in the frame")
@@ -116,9 +110,7 @@ def rolling_one_step(frame: pd.DataFrame, window: int, start: str) -> pd.DataFra
     return out
 
 
-def expanding_one_step(
-    frame: pd.DataFrame, start: str, *, minimum: int = 12
-) -> pd.DataFrame:
+def expanding_one_step(frame: pd.DataFrame, start: str, *, minimum: int = 12) -> pd.DataFrame:
     """One-step fits from ``start`` on, re-estimating on all data through ``t-1``."""
     X = frame[list(NAMES)].to_numpy(dtype=float)
     out = _frame(frame.index)

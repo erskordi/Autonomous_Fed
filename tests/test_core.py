@@ -76,11 +76,7 @@ def test_panel_rejects_gaps(panel: af.MacroPanel) -> None:
 
 
 def test_rules_level_form() -> None:
-    assert (
-        af.rules.TR93.alpha0 == 1.0
-        and af.rules.NPP.alpha0 == 0.0
-        and af.rules.BA.alpha0 == 1.0
-    )
+    assert af.rules.TR93.alpha0 == 1.0 and af.rules.NPP.alpha0 == 0.0 and af.rules.BA.alpha0 == 1.0
     assert af.rules.TR93.prescribe(3.0, 0.5) == pytest.approx(1 + 1.5 * 3.0 + 0.5 * 0.5)
     assert af.rules.NPP.prescribe(-3.0, 0.0, zlb=True) == 0.0
 
@@ -89,8 +85,7 @@ def test_svar_spec_and_counterfactual_identity(panel: af.MacroPanel, tmp_path) -
     fit = lin.fit_linear_svar(panel.train)
     spec = fit.to_spec()
     assert (
-        lin.RecursiveLinearSpec.load(spec.save(tmp_path / "spec.json")).to_dict()
-        == spec.to_dict()
+        lin.RecursiveLinearSpec.load(spec.save(tmp_path / "spec.json")).to_dict() == spec.to_dict()
     )
     pred = spec.predict(panel.train)
     assert np.allclose(pred["y_hat"], fit.mod_y.fittedvalues) and np.allclose(
@@ -98,9 +93,7 @@ def test_svar_spec_and_counterfactual_identity(panel: af.MacroPanel, tmp_path) -
     )
     # the realised policy path with the historical shocks must reproduce the data
     assert np.allclose(lin.simulate(panel.full, spec, None), panel.full)
-    assert np.isfinite(
-        lin.simulate(panel.full, lin.PAPER_TABLE9, af.rules.TR93).to_numpy()
-    ).all()
+    assert np.isfinite(lin.simulate(panel.full, lin.PAPER_TABLE9, af.rules.TR93).to_numpy()).all()
     with pytest.raises(af.SpecificationError):
         lin.RecursiveLinearSpec("bad", {"nope": 1.0}, {}, 1.0, 1.0)
 
@@ -110,9 +103,7 @@ def test_closed_loop_radius_of_published_estimates() -> None:
         name: lin.closed_loop_radius(lin.PAPER_TABLE9, rule)
         for name, rule in af.REFERENCE_RULES.items()
     }
-    assert radii == pytest.approx(
-        {"TR93": 0.9084, "NPP": 0.9035, "BA": 0.9335}, abs=5e-4
-    )
+    assert radii == pytest.approx({"TR93": 0.9084, "NPP": 0.9035, "BA": 0.9335}, abs=5e-4)
 
 
 def test_session_numbers_and_files(panel: af.MacroPanel, tmp_path) -> None:
@@ -134,10 +125,7 @@ def test_session_numbers_and_files(panel: af.MacroPanel, tmp_path) -> None:
         "Table 7.1",
         "Figure 7.1",
     )
-    assert (
-        first.file == "fig_07_01_output_gap.png"
-        and (nb.figure_dir / first.file).is_file()
-    )
+    assert first.file == "fig_07_01_output_gap.png" and (nb.figure_dir / first.file).is_file()
     assert (nb.figure_dir / "tab_07_01_estimates.csv").is_file() and (
         nb.figure_dir / "manifest.json"
     ).is_file()

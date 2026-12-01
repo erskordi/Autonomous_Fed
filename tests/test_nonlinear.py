@@ -19,12 +19,7 @@ def frame() -> pd.DataFrame:
     y, pi, i = np.zeros(len(index)), np.full(len(index), 2.0), np.full(len(index), 4.0)
     for t in range(2, len(index)):
         y[t] = 0.9 * y[t - 1] - 0.05 * (i[t - 1] - 4.0) + 0.4 * rng.standard_normal()
-        pi[t] = (
-            2.0
-            + 0.85 * (pi[t - 1] - 2.0)
-            + 0.1 * y[t - 1]
-            + 0.2 * rng.standard_normal()
-        )
+        pi[t] = 2.0 + 0.85 * (pi[t - 1] - 2.0) + 0.1 * y[t - 1] + 0.2 * rng.standard_normal()
         i[t] = max(0.8 * i[t - 1] + 0.2 * (1.0 + 1.5 * pi[t] + 0.5 * y[t]), 0.05)
     return pd.DataFrame({"y": y, "pi": pi, "i": i}, index=index)
 
@@ -65,9 +60,7 @@ def test_narx_search_predict_and_round_trip(frame: pd.DataFrame, tmp_path) -> No
     economy = nl.NARXEconomy.from_search(search_y, search_pi)
     fit = economy.predict(train)
     economy.set_sigma(fit)
-    assert (
-        fit.index[0] == pd.Period("1988Q1", "Q") and np.isfinite(fit.to_numpy()).all()
-    )
+    assert fit.index[0] == pd.Period("1988Q1", "Q") and np.isfinite(fit.to_numpy()).all()
     assert float(((fit["y"] - fit["y_hat"]) ** 2).mean()) < float(
         train["y"].var()
     )  # beats the mean

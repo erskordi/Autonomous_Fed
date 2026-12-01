@@ -115,13 +115,9 @@ class MonetaryEnv(EnvBase):
         if num_envs < 1:
             raise ValueError(f"num_envs must be positive, got {num_envs}")
         if data.ndim != 2 or data.shape[1] != 3 or data.shape[0] < 3:
-            raise ValueError(
-                f"data must have shape (T >= 3, 3), got {tuple(data.shape)}"
-            )
+            raise ValueError(f"data must have shape (T >= 3, 3), got {tuple(data.shape)}")
         if not (math.isfinite(noise_scale) and noise_scale >= 0.0):
-            raise ValueError(
-                f"noise_scale must be finite and non-negative, got {noise_scale!r}"
-            )
+            raise ValueError(f"noise_scale must be finite and non-negative, got {noise_scale!r}")
         if shock_path is not None:
             if (
                 shock_path.ndim != 2
@@ -139,9 +135,7 @@ class MonetaryEnv(EnvBase):
         self.transition = transition
         self.config = config
         self.observation_lag = bool(observation_lag)
-        self.observe_rate = (
-            config.observes_rate if observe_rate is None else bool(observe_rate)
-        )
+        self.observe_rate = config.observes_rate if observe_rate is None else bool(observe_rate)
         self.terminate_in_band = bool(terminate_in_band)
         self.noise_scale = float(noise_scale)
         self._data = data.to(dtype=ENV_DTYPE, device=ENV_DEVICE)
@@ -158,10 +152,7 @@ class MonetaryEnv(EnvBase):
             if missing:
                 raise KeyError(f"init_state is missing {missing}")
             # The rate of quarter t is the agent's first decision, so the lag slots hold i_{t-1}, i_{t-2}.
-            values = [
-                float(init_state[k])
-                for k in ("y_t", "y_tm1", "pi_t", "pi_tm1", "i_tm1")
-            ]
+            values = [float(init_state[k]) for k in ("y_t", "y_tm1", "pi_t", "pi_tm1", "i_tm1")]
             values.append(float(init_state.get("i_tm2", init_state["i_tm1"])))
             self._init_lags = torch.tensor(values, dtype=ENV_DTYPE)
             self._init_index = int(init_state.get("index", 1))
@@ -182,12 +173,8 @@ class MonetaryEnv(EnvBase):
             bounds = (y_b, y_b, pi_b, pi_b) if self.observation_lag else (y_b, pi_b)
             if self.observe_rate:
                 bounds = (*bounds, (0.0, cfg.action_high))
-            low = torch.tensor([b[0] for b in bounds], dtype=torch.float32).expand(
-                *bs, -1
-            )
-            high = torch.tensor([b[1] for b in bounds], dtype=torch.float32).expand(
-                *bs, -1
-            )
+            low = torch.tensor([b[0] for b in bounds], dtype=torch.float32).expand(*bs, -1)
+            high = torch.tensor([b[1] for b in bounds], dtype=torch.float32).expand(*bs, -1)
             obs_spec: Any = Bounded(
                 low=low, high=high, shape=(*bs, self.obs_dim), dtype=torch.float32
             )
@@ -205,9 +192,7 @@ class MonetaryEnv(EnvBase):
             shape=bs,
         )
         self.state_spec = Composite(**state_specs, shape=bs)
-        self.action_spec = Bounded(
-            low=-1.0, high=1.0, shape=(*bs, 1), dtype=torch.float32
-        )
+        self.action_spec = Bounded(low=-1.0, high=1.0, shape=(*bs, 1), dtype=torch.float32)
         self.reward_spec = Unbounded(shape=(*bs, 1), dtype=torch.float32)
         self.done_spec = Composite(
             done=Categorical(2, shape=(*bs, 1), dtype=torch.bool),
@@ -221,9 +206,7 @@ class MonetaryEnv(EnvBase):
             cols.append(4)
         return lags[..., cols].to(torch.float32)
 
-    def _reset(
-        self, tensordict: TensorDictBase | None = None, **kwargs: Any
-    ) -> TensorDictBase:
+    def _reset(self, tensordict: TensorDictBase | None = None, **kwargs: Any) -> TensorDictBase:
         """A full batch is always returned; TorchRL keeps only the rows flagged in ``"_reset"``."""
         bs = self.batch_size
         self._cursor = 0
@@ -250,9 +233,7 @@ class MonetaryEnv(EnvBase):
             {
                 "observation": self._observation(lags),
                 "lags": lags,
-                "macro": torch.stack(
-                    [lags[..., 2], lags[..., 0], lags[..., 4]], dim=-1
-                ),
+                "macro": torch.stack([lags[..., 2], lags[..., 0], lags[..., 4]], dim=-1),
                 "done": torch.zeros(*bs, 1, dtype=torch.bool),
                 "terminated": torch.zeros(*bs, 1, dtype=torch.bool),
             },
@@ -266,9 +247,7 @@ class MonetaryEnv(EnvBase):
     @torch.no_grad()
     def _step(self, tensordict: TensorDictBase) -> TensorDictBase:
         bs, cfg = self.batch_size, self.config
-        rate = normalised_to_rate(
-            tensordict["action"].to(ENV_DTYPE)[..., 0], cfg.action_high
-        )
+        rate = normalised_to_rate(tensordict["action"].to(ENV_DTYPE)[..., 0], cfg.action_high)
         lags = tensordict["lags"]
         rate_prev = lags[..., 4]
         # The rate chosen now is next quarter's first lag; the previous rate becomes its second lag.
@@ -277,13 +256,9 @@ class MonetaryEnv(EnvBase):
             dim=-1,
         )
         eps = self._next_shock()
-        y_new, pi_new, hidden = self.transition(
-            state, eps, tensordict.get("hidden", None)
-        )
+        y_new, pi_new, hidden = self.transition(state, eps, tensordict.get("hidden", None))
 
-        pi_new = pi_new.clamp(
-            cfg.pi_star - cfg.macro_clamp_pi, cfg.pi_star + cfg.macro_clamp_pi
-        )
+        pi_new = pi_new.clamp(cfg.pi_star - cfg.macro_clamp_pi, cfg.pi_star + cfg.macro_clamp_pi)
         y_new = y_new.clamp(-cfg.macro_clamp_y, cfg.macro_clamp_y)
 
         reward = cb_reward(cfg, pi_new, y_new, rate, rate_prev)
@@ -292,9 +267,7 @@ class MonetaryEnv(EnvBase):
             if self.terminate_in_band
             else torch.zeros_like(y_new, dtype=torch.bool)
         )
-        new_lags = torch.stack(
-            [y_new, lags[..., 0], pi_new, lags[..., 2], rate, rate_prev], dim=-1
-        )
+        new_lags = torch.stack([y_new, lags[..., 0], pi_new, lags[..., 2], rate, rate_prev], dim=-1)
         out = TensorDict(
             {
                 "observation": self._observation(new_lags),
@@ -314,9 +287,7 @@ class MonetaryEnv(EnvBase):
         """Innovations of the coming quarter, ``(N, 2)``: drawn, or the next row of the replayed path."""
         bs = self.batch_size
         if self._shock_path is None:
-            return self.noise_scale * torch.randn(
-                *bs, 2, generator=self._rng, dtype=ENV_DTYPE
-            )
+            return self.noise_scale * torch.randn(*bs, 2, generator=self._rng, dtype=ENV_DTYPE)
         row = (
             self._shock_path[self._cursor]
             if self._cursor < self._shock_path.shape[0]

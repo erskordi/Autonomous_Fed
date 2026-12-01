@@ -1,7 +1,6 @@
 # MIT License
 # Copyright (c) 2026 Nikhil Sunder
 # SPDX-License-Identifier: MIT
-# The page's TeX table maps commands to Greek letters and mathematical symbols on purpose.
 """Run monitor for the Autonomous Fed notebook pipeline.
 
 Serves a local page that shows, live, what ``scripts/run_notebooks.sh`` is doing: the state of
@@ -201,9 +200,7 @@ def tail(path: Path, lines: int) -> str:
     try:
         return ANSI_RE.sub(
             "",
-            "\n".join(
-                path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
-            ),
+            "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]),
         )
     except OSError:
         return ""
@@ -349,12 +346,12 @@ def list_exhibits(paths: Paths, run_started: float) -> list[dict[str, Any]]:
             except OSError:
                 continue
             info, match = listed.get(png.name, {}), EXHIBIT_RE.match(png.name)
-            kind = info.get("kind") or (
-                "table" if png.name.startswith("tab_") else "figure"
-            )
+            kind = info.get("kind") or ("table" if png.name.startswith("tab_") else "figure")
             label, title = png.stem, ""
             if match is not None:
-                label = f"{'Figure' if match[1] == 'fig' else 'Table'} {int(match[2])}.{int(match[3])}"
+                label = (
+                    f"{'Figure' if match[1] == 'fig' else 'Table'} {int(match[2])}.{int(match[3])}"
+                )
                 title = match[4].replace("_", " ")
             relative = png.relative_to(paths.notebooks).as_posix()
             items.append(
@@ -373,23 +370,17 @@ def list_exhibits(paths: Paths, run_started: float) -> list[dict[str, Any]]:
                 }
             )
         heading = manifest.get("title") if isinstance(manifest, dict) else None
-        groups.append(
-            {"notebook": folder.name, "title": heading or "", "exhibits": items}
-        )
+        groups.append({"notebook": folder.name, "title": heading or "", "exhibits": items})
     return groups
 
 
-def recent_artifacts(
-    paths: Paths, since: float, limit: int = 8
-) -> list[dict[str, Any]]:
+def recent_artifacts(paths: Paths, since: float, limit: int = 8) -> list[dict[str, Any]]:
     """The ``limit`` most recently written artifact files modified at or after ``since``."""
     found: list[dict[str, Any]] = []
     if not paths.artifacts.is_dir():
         return found
     for path in paths.artifacts.rglob("*"):
-        if any(
-            part.startswith("_") for part in path.relative_to(paths.artifacts).parts
-        ):
+        if any(part.startswith("_") for part in path.relative_to(paths.artifacts).parts):
             continue
         try:
             if path.is_file() and path.stat().st_mtime >= since:
@@ -450,9 +441,7 @@ def build_state(paths: Paths) -> dict[str, Any]:
                 "name": step["name"],
                 "started": step["started"],
                 "previous": step["previous"],
-                "cells_total": cached(
-                    "cells", paths.notebooks / step["name"], count_code_cells
-                ),
+                "cells_total": cached("cells", paths.notebooks / step["name"], count_code_cells),
                 "cells_started": scan["started"],
                 "current": scan["current"],
             }
@@ -512,7 +501,9 @@ def make_handler(paths: Paths) -> type[BaseHTTPRequestHandler]:
             elif route == "/api/state":
                 try:
                     body = json.dumps(build_state(paths)).encode("utf-8")
-                except STATE_ERRORS as error:  # report it on the page instead of killing the request thread
+                except (
+                    STATE_ERRORS
+                ) as error:  # report it on the page instead of killing the request thread
                     self._send(
                         500,
                         "application/json",
@@ -804,21 +795,15 @@ poll(); setInterval(poll, 2000); setInterval(() => state && render(), 1000);
 
 def main() -> None:
     """Serve the monitor until interrupted."""
-    parser = argparse.ArgumentParser(
-        description="Live run monitor for the notebook pipeline."
-    )
+    parser = argparse.ArgumentParser(description="Live run monitor for the notebook pipeline.")
     parser.add_argument(
         "--root",
         type=Path,
         default=Path(__file__).resolve().parent.parent,
         help="repository root",
     )
-    parser.add_argument(
-        "--port", type=int, default=8765, help="loopback port to serve on"
-    )
-    parser.add_argument(
-        "--no-browser", action="store_true", help="do not open a browser tab"
-    )
+    parser.add_argument("--port", type=int, default=8765, help="loopback port to serve on")
+    parser.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
     args = parser.parse_args()
 
     try:

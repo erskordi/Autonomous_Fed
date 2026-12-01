@@ -78,9 +78,7 @@ class PolicyRule:
 TR93: Final = PolicyRule("TR93", beta_pi=1.5, beta_y=0.5)
 NPP: Final = PolicyRule("NPP", beta_pi=2.0, beta_y=0.5)
 BA: Final = PolicyRule("BA", beta_pi=1.5, beta_y=1.0)
-REFERENCE_RULES: Final[dict[str, PolicyRule]] = {
-    rule.name: rule for rule in (TR93, NPP, BA)
-}
+REFERENCE_RULES: Final[dict[str, PolicyRule]] = {rule.name: rule for rule in (TR93, NPP, BA)}
 
 
 def prescriptions(

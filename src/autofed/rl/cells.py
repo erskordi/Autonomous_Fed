@@ -90,18 +90,12 @@ def _read_payload(source: Path) -> dict[str, Any]:
         ArtifactError: If the file is missing, damaged, or not a trained cell.
     """
     if not source.is_file():
-        raise ArtifactError(
-            f"{source} not found; run the notebook that trains this cell first"
-        )
+        raise ArtifactError(f"{source} not found; run the notebook that trains this cell first")
     try:
         payload = torch.load(source, map_location="cpu", weights_only=True)
     except Exception as exc:  # torch raises several unrelated types for a damaged file
         raise ArtifactError(f"{source} could not be read: {exc}") from exc
-    if (
-        not isinstance(payload, dict)
-        or payload.get("kind") != "cell"
-        or "env_name" not in payload
-    ):
+    if not isinstance(payload, dict) or payload.get("kind") != "cell" or "env_name" not in payload:
         raise ArtifactError(
             f"{source} is not a trained cell; re-run the algorithm notebook that trains it"
         )
@@ -189,8 +183,7 @@ def save_cells(
 ) -> list[Path]:
     """Write every cell to ``<directory>/<cell.key>.pt``; returns the paths."""
     return [
-        save_cell(cell, Path(directory) / f"{cell.key}.pt", sac_hidden=sac_hidden)
-        for cell in cells
+        save_cell(cell, Path(directory) / f"{cell.key}.pt", sac_hidden=sac_hidden) for cell in cells
     ]
 
 
