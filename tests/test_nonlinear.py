@@ -8,8 +8,8 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from autofed import ArtifactError  # noqa: E402
-from autofed import nonlinear as nl  # noqa: E402
+from autofed import ArtifactError
+from autofed import nonlinear as nl
 
 
 @pytest.fixture(scope="module")
@@ -19,7 +19,12 @@ def frame() -> pd.DataFrame:
     y, pi, i = np.zeros(len(index)), np.full(len(index), 2.0), np.full(len(index), 4.0)
     for t in range(2, len(index)):
         y[t] = 0.9 * y[t - 1] - 0.05 * (i[t - 1] - 4.0) + 0.4 * rng.standard_normal()
-        pi[t] = 2.0 + 0.85 * (pi[t - 1] - 2.0) + 0.1 * y[t - 1] + 0.2 * rng.standard_normal()
+        pi[t] = (
+            2.0
+            + 0.85 * (pi[t - 1] - 2.0)
+            + 0.1 * y[t - 1]
+            + 0.2 * rng.standard_normal()
+        )
         i[t] = max(0.8 * i[t - 1] + 0.2 * (1.0 + 1.5 * pi[t] + 0.5 * y[t]), 0.05)
     return pd.DataFrame({"y": y, "pi": pi, "i": i}, index=index)
 
@@ -36,14 +41,36 @@ def test_narx_search_predict_and_round_trip(frame: pd.DataFrame, tmp_path) -> No
     train = frame.iloc[:80]
     design = nl.build_restricted_narx_design_matrices(train)
     assert design.X_y.shape == (78, 3) and design.X_pi.shape == (78, 6)
-    kwargs = dict(time_index=design.time_index, hidden_min=1, hidden_max=2, n_trials=2, max_epochs=40)
-    search_y = nl.run_hidden_unit_search(equation_name="Output gap", X=design.X_y, y=design.y_target, base_seed=1, **kwargs)
-    search_pi = nl.run_hidden_unit_search(equation_name="Inflation", X=design.X_pi, y=design.pi_target, base_seed=2, **kwargs)
+    kwargs = {
+        "time_index": design.time_index,
+        "hidden_min": 1,
+        "hidden_max": 2,
+        "n_trials": 2,
+        "max_epochs": 40,
+    }
+    search_y = nl.run_hidden_unit_search(
+        equation_name="Output gap",
+        X=design.X_y,
+        y=design.y_target,
+        base_seed=1,
+        **kwargs,
+    )
+    search_pi = nl.run_hidden_unit_search(
+        equation_name="Inflation",
+        X=design.X_pi,
+        y=design.pi_target,
+        base_seed=2,
+        **kwargs,
+    )
     economy = nl.NARXEconomy.from_search(search_y, search_pi)
     fit = economy.predict(train)
     economy.set_sigma(fit)
-    assert fit.index[0] == pd.Period("1988Q1", "Q") and np.isfinite(fit.to_numpy()).all()
-    assert float(((fit["y"] - fit["y_hat"]) ** 2).mean()) < float(train["y"].var())      # beats the mean
+    assert (
+        fit.index[0] == pd.Period("1988Q1", "Q") and np.isfinite(fit.to_numpy()).all()
+    )
+    assert float(((fit["y"] - fit["y_hat"]) ** 2).mean()) < float(
+        train["y"].var()
+    )  # beats the mean
     loaded = nl.NARXEconomy.load(economy.save(tmp_path / "narx.pt"))
     pd.testing.assert_frame_equal(loaded.predict(frame), economy.predict(frame))
     assert (loaded.sigma_y, loaded.sigma_pi) == (economy.sigma_y, economy.sigma_pi)

@@ -35,7 +35,14 @@ from __future__ import annotations
 import logging
 
 from .cells import load_cell, load_cells, save_cell, save_cells
-from .config import RLConfig, cb_penalty, cb_reward, is_terminal, normalised_to_rate, rate_to_normalised
+from .config import (
+    RLConfig,
+    cb_penalty,
+    cb_reward,
+    is_terminal,
+    normalised_to_rate,
+    rate_to_normalised,
+)
 from .env import MonetaryEnv, episodic
 from .evaluation import coefficient_table, linearise_policy, policy_surface
 from .lab import ECONOMIES, N_INIT, PolicyLab
@@ -61,7 +68,14 @@ from .policies import (
     obs_dim,
     rule_weights,
 )
-from .robustness import RS99_STATE, build_rs99_F, rs99_rule_vector, rs99_table, rs99_variances, solve_discrete_lyapunov
+from .robustness import (
+    RS99_STATE,
+    build_rs99_F,
+    rs99_rule_vector,
+    rs99_table,
+    rs99_variances,
+    solve_discrete_lyapunov,
+)
 from .training import (
     AgentCandidate,
     EpisodeTracker,
@@ -74,19 +88,73 @@ from .training import (
     train_q_cell,
     train_sac_cell,
 )
-from .transitions import NARXTransition, NSSMTransition, RecursiveLinearTransition, Transition
+from .transitions import (
+    NARXTransition,
+    NSSMTransition,
+    RecursiveLinearTransition,
+    Transition,
+)
 
 # TorchRL logs a line for every replay storage it initialises; one per training run is noise here.
 logging.getLogger("torchrl").setLevel(logging.WARNING)
 
 __all__ = [
-    "ACTION_SPEC", "CRITIC_MIX_NODES", "ECONOMIES", "INPUT_SCALE", "N_INIT", "OBS_DIM", "PI_EDGES", "RS99_STATE", "TANH_SPAN",
-    "Y_EDGES", "AgentCandidate", "DeterministicPolicy", "EpisodeTracker", "LinearActorNet", "MonetaryEnv", "NARXTransition",
-    "NSSMTransition", "NonlinearActorNet", "OffPolicyAgent", "PathCritic", "PolicyLab", "RLConfig", "RecursiveLinearTransition",
-    "ReferenceRule", "TabularQPolicy", "TrainedCell", "Transition", "as_env_policy", "build_ddpg_agent", "build_rs99_F",
-    "build_sac_agent", "cb_penalty", "cb_reward", "coefficient_table", "episodic", "input_centre", "is_terminal",
-    "linearise_policy", "load_cell", "load_cells", "make_ddpg_actor", "make_sac_actor", "normalised_to_rate", "obs_dim",
-    "policy_surface", "rate_to_normalised", "rs99_rule_vector", "rs99_table", "rs99_variances", "rule_weights", "save_cell",
-    "save_cells", "select_best_candidate", "solve_discrete_lyapunov", "train_ddpg_cell", "train_off_policy", "train_q_cell",
+    "ACTION_SPEC",
+    "CRITIC_MIX_NODES",
+    "ECONOMIES",
+    "INPUT_SCALE",
+    "N_INIT",
+    "OBS_DIM",
+    "PI_EDGES",
+    "RS99_STATE",
+    "TANH_SPAN",
+    "Y_EDGES",
+    "AgentCandidate",
+    "DeterministicPolicy",
+    "EpisodeTracker",
+    "LinearActorNet",
+    "MonetaryEnv",
+    "NARXTransition",
+    "NSSMTransition",
+    "NonlinearActorNet",
+    "OffPolicyAgent",
+    "PathCritic",
+    "PolicyLab",
+    "RLConfig",
+    "RecursiveLinearTransition",
+    "ReferenceRule",
+    "TabularQPolicy",
+    "TrainedCell",
+    "Transition",
+    "as_env_policy",
+    "build_ddpg_agent",
+    "build_rs99_F",
+    "build_sac_agent",
+    "cb_penalty",
+    "cb_reward",
+    "coefficient_table",
+    "episodic",
+    "input_centre",
+    "is_terminal",
+    "linearise_policy",
+    "load_cell",
+    "load_cells",
+    "make_ddpg_actor",
+    "make_sac_actor",
+    "normalised_to_rate",
+    "obs_dim",
+    "policy_surface",
+    "rate_to_normalised",
+    "rs99_rule_vector",
+    "rs99_table",
+    "rs99_variances",
+    "rule_weights",
+    "save_cell",
+    "save_cells",
+    "select_best_candidate",
+    "solve_discrete_lyapunov",
+    "train_ddpg_cell",
+    "train_off_policy",
+    "train_q_cell",
     "train_sac_cell",
 ]

@@ -37,24 +37,46 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Final, Optional
+from typing import Final
 
 import pandas as pd
 import torch
 
-__all__ = ["RS99_SIGMA_PI", "RS99_SIGMA_Y", "RS99_STATE", "build_rs99_F", "rs99_rule_vector", "rs99_table",
-           "rs99_variances", "solve_discrete_lyapunov"]
+__all__ = [
+    "RS99_SIGMA_PI",
+    "RS99_SIGMA_Y",
+    "RS99_STATE",
+    "build_rs99_F",
+    "rs99_rule_vector",
+    "rs99_table",
+    "rs99_variances",
+    "solve_discrete_lyapunov",
+]
 
 RS99_SIGMA_Y: Final = 0.819
 RS99_SIGMA_PI: Final = 1.009
 #: Order of the closed-loop state.
-RS99_STATE: Final[tuple[str, ...]] = ("y_t", "y_{t-1}", "pi_t", "pi_{t-1}", "pi_{t-2}", "pi_{t-3}", "i_{t-1}", "i_{t-2}", "i_{t-3}")
-_RS99_Y: Final = (1.16, -0.25)                   # y_t, y_{t-1}
-_RS99_PI: Final = (0.70, -0.10, 0.28, 0.12)      # pi_t .. pi_{t-3}
-_RS99_PI_Y: Final = 0.14                         # y_t in the inflation equation
-_RS99_R: Final = 0.10                            # real-rate coefficient
+RS99_STATE: Final[tuple[str, ...]] = (
+    "y_t",
+    "y_{t-1}",
+    "pi_t",
+    "pi_{t-1}",
+    "pi_{t-2}",
+    "pi_{t-3}",
+    "i_{t-1}",
+    "i_{t-2}",
+    "i_{t-3}",
+)
+_RS99_Y: Final = (1.16, -0.25)  # y_t, y_{t-1}
+_RS99_PI: Final = (0.70, -0.10, 0.28, 0.12)  # pi_t .. pi_{t-3}
+_RS99_PI_Y: Final = 0.14  # y_t in the inflation equation
+_RS99_R: Final = 0.10  # real-rate coefficient
 _N: Final = len(RS99_STATE)
-_SHOCK_COV: Final = torch.diag(torch.tensor([RS99_SIGMA_Y**2, 0.0, RS99_SIGMA_PI**2] + [0.0] * (_N - 3), dtype=torch.float64))
+_SHOCK_COV: Final = torch.diag(
+    torch.tensor(
+        [RS99_SIGMA_Y**2, 0.0, RS99_SIGMA_PI**2] + [0.0] * (_N - 3), dtype=torch.float64
+    )
+)
 
 
 def rs99_rule_vector(coeffs: Mapping[str, float]) -> torch.Tensor:
@@ -72,7 +94,7 @@ def build_rs99_F(coeffs: Mapping[str, float]) -> torch.Tensor:
     are zero. The four-quarter average rate needs ``i_{t-1}``, ``i_{t-2}`` and ``i_{t-3}`` in the state.
     """
     K = rs99_rule_vector(coeffs)
-    ibar = K / 4.0                                   # (i_t + i_{t-1} + i_{t-2} + i_{t-3}) / 4
+    ibar = K / 4.0  # (i_t + i_{t-1} + i_{t-2} + i_{t-3}) / 4
     ibar[6:9] += 0.25
     pibar = torch.zeros(_N, dtype=torch.float64)
     pibar[2:6] = 0.25
@@ -83,7 +105,7 @@ def build_rs99_F(coeffs: Mapping[str, float]) -> torch.Tensor:
     F[2, 2:6] = torch.tensor(_RS99_PI, dtype=torch.float64)
     F[2, 0] = _RS99_PI_Y
     F[3, 2] = F[4, 3] = F[5, 4] = 1.0
-    F[6] = K                                         # i_{t-1}' = i_t
+    F[6] = K  # i_{t-1}' = i_t
     F[7, 6] = F[8, 7] = 1.0
     return F
 
@@ -96,12 +118,14 @@ def solve_discrete_lyapunov(F: torch.Tensor, Q: torch.Tensor) -> torch.Tensor:
     """
     n = F.shape[0]
     if F.shape != (n, n) or Q.shape != (n, n):
-        raise ValueError(f"F and Q must be square and conformable, got {tuple(F.shape)} and {tuple(Q.shape)}")
+        raise ValueError(
+            f"F and Q must be square and conformable, got {tuple(F.shape)} and {tuple(Q.shape)}"
+        )
     lhs = torch.eye(n * n, dtype=F.dtype) - torch.kron(F, F)
     return torch.linalg.solve(lhs, Q.reshape(-1)).reshape(n, n)
 
 
-def rs99_variances(coeffs: Mapping[str, float]) -> Optional[dict[str, float]]:
+def rs99_variances(coeffs: Mapping[str, float]) -> dict[str, float] | None:
     """Unconditional variances of inflation, the output gap and the rate change under a rule.
 
     Returns:
@@ -114,11 +138,20 @@ def rs99_variances(coeffs: Mapping[str, float]) -> Optional[dict[str, float]]:
         return None
     V = solve_discrete_lyapunov(F, _SHOCK_COV)
     K = rs99_rule_vector(coeffs)
-    var_di = float(K @ (2.0 * V - F @ V - V @ F.T) @ K)             # var(Delta i) = K (2V - FV - VF') K'
-    return {"var_pi": float(V[2, 2]), "var_y": float(V[0, 0]), "var_di": max(var_di, 0.0), "rho": rho}
+    var_di = float(
+        K @ (2.0 * V - F @ V - V @ F.T) @ K
+    )  # var(Delta i) = K (2V - FV - VF') K'
+    return {
+        "var_pi": float(V[2, 2]),
+        "var_y": float(V[0, 0]),
+        "var_di": max(var_di, 0.0),
+        "rho": rho,
+    }
 
 
-def rs99_table(policy_coeffs: Mapping[str, Mapping[str, float]], *, baseline: str = "TR93") -> pd.DataFrame:
+def rs99_table(
+    policy_coeffs: Mapping[str, Mapping[str, float]], *, baseline: str = "TR93"
+) -> pd.DataFrame:
     """Closed-loop variances of every rule as ratios to the baseline rule; ``inf`` marks an unstable loop.
 
     Args:
@@ -138,16 +171,31 @@ def rs99_table(policy_coeffs: Mapping[str, Mapping[str, float]], *, baseline: st
     results = {label: rs99_variances(coeffs) for label, coeffs in policy_coeffs.items()}
     base = results[baseline]
     if base is None:
-        raise RuntimeError(f"the {baseline} benchmark is unstable in RS99; the ratios are undefined")
+        raise RuntimeError(
+            f"the {baseline} benchmark is unstable in RS99; the ratios are undefined"
+        )
     rows = {}
     for label, res in results.items():
-        rho = float(torch.linalg.eigvals(build_rs99_F(policy_coeffs[label])).abs().max())
+        rho = float(
+            torch.linalg.eigvals(build_rs99_F(policy_coeffs[label])).abs().max()
+        )
         if res is None:
-            rows[label] = {"var(pi)": math.inf, "var(y)": math.inf, "var(Delta i)": math.inf, "Mean": math.inf, "rho": rho}
+            rows[label] = {
+                "var(pi)": math.inf,
+                "var(y)": math.inf,
+                "var(Delta i)": math.inf,
+                "Mean": math.inf,
+                "rho": rho,
+            }
             continue
         ratios = [res[k] / max(base[k], 1e-12) for k in ("var_pi", "var_y", "var_di")]
-        rows[label] = {"var(pi)": ratios[0], "var(y)": ratios[1], "var(Delta i)": ratios[2], "Mean": sum(ratios) / 3.0,
-                       "rho": rho}
+        rows[label] = {
+            "var(pi)": ratios[0],
+            "var(y)": ratios[1],
+            "var(Delta i)": ratios[2],
+            "Mean": sum(ratios) / 3.0,
+            "rho": rho,
+        }
     table = pd.DataFrame.from_dict(rows, orient="index")
     table.index.name = "Policy"
     return table

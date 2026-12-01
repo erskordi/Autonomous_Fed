@@ -24,8 +24,6 @@
 
 from __future__ import annotations
 
-from typing import Optional, Tuple
-
 import torch
 
 from ._tensor import _to_2d_tensor, _validate_finite_tensor
@@ -43,7 +41,9 @@ class MapMinMaxScaler:
     Default output range is [-1, 1], which is appropriate for tanh networks.
     """
 
-    def __init__(self, feature_range: Tuple[float, float] = (-1.0, 1.0), eps: float = 1e-12) -> None:
+    def __init__(
+        self, feature_range: tuple[float, float] = (-1.0, 1.0), eps: float = 1e-12
+    ) -> None:
         """
         Args:
             feature_range: Desired output range.
@@ -58,15 +58,15 @@ class MapMinMaxScaler:
         self.feature_range = feature_range
         self.eps = float(eps)
 
-        self.data_min_: Optional[torch.Tensor] = None
-        self.data_max_: Optional[torch.Tensor] = None
-        self.data_range_: Optional[torch.Tensor] = None
-        self.scale_: Optional[torch.Tensor] = None
-        self.min_: Optional[torch.Tensor] = None
-        self.n_features_in_: Optional[int] = None
+        self.data_min_: torch.Tensor | None = None
+        self.data_max_: torch.Tensor | None = None
+        self.data_range_: torch.Tensor | None = None
+        self.scale_: torch.Tensor | None = None
+        self.min_: torch.Tensor | None = None
+        self.n_features_in_: int | None = None
         self.fitted_: bool = False
 
-    def fit(self, x: torch.Tensor) -> "MapMinMaxScaler":
+    def fit(self, x: torch.Tensor) -> MapMinMaxScaler:
         """
         Fit the scaler on 2D data of shape (n_samples, n_features).
         """
@@ -81,7 +81,7 @@ class MapMinMaxScaler:
         safe_range = torch.where(
             self.data_range_ < self.eps,
             torch.ones_like(self.data_range_),
-            self.data_range_
+            self.data_range_,
         )
 
         self.scale_ = (upper - lower) / safe_range
@@ -91,12 +91,31 @@ class MapMinMaxScaler:
 
         return self
 
+    def _fitted_state(
+        self, message: str
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Fitted ``(scale, offset, data_range, data_min)``.
+
+        Raises:
+            RuntimeError: With ``message`` if :meth:`fit` has not been called.
+        """
+        if (
+            not self.fitted_
+            or self.scale_ is None
+            or self.min_ is None
+            or self.data_range_ is None
+            or self.data_min_ is None
+        ):
+            raise RuntimeError(message)
+        return self.scale_, self.min_, self.data_range_, self.data_min_
+
     def transform(self, x: torch.Tensor) -> torch.Tensor:
         """
         Transform data using fitted scaling parameters.
         """
-        if not self.fitted_:
-            raise RuntimeError("Scaler must be fitted before calling transform().")
+        scale, offset, data_range, _ = self._fitted_state(
+            "Scaler must be fitted before calling transform()."
+        )
 
         x = _to_2d_tensor(x)
         _validate_finite_tensor(x, "x")
@@ -106,11 +125,11 @@ class MapMinMaxScaler:
                 f"Expected {self.n_features_in_} features, got {x.shape[1]}."
             )
 
-        transformed = x * self.scale_ + self.min_
+        transformed = x * scale + offset
 
         lower, upper = self.feature_range
         midpoint = (lower + upper) / 2.0
-        constant_mask = self.data_range_ < self.eps
+        constant_mask = data_range < self.eps
         if constant_mask.any():
             transformed[:, constant_mask] = midpoint
 
@@ -120,8 +139,9 @@ class MapMinMaxScaler:
         """
         Invert scaling back to original units.
         """
-        if not self.fitted_:
-            raise RuntimeError("Scaler must be fitted before inverse_transform().")
+        scale, offset, data_range, data_min = self._fitted_state(
+            "Scaler must be fitted before inverse_transform()."
+        )
 
         x_scaled = _to_2d_tensor(x_scaled)
         _validate_finite_tensor(x_scaled, "x_scaled")
@@ -131,11 +151,11 @@ class MapMinMaxScaler:
                 f"Expected {self.n_features_in_} features, got {x_scaled.shape[1]}."
             )
 
-        original = (x_scaled - self.min_) / self.scale_
+        original = (x_scaled - offset) / scale
 
-        constant_mask = self.data_range_ < self.eps
+        constant_mask = data_range < self.eps
         if constant_mask.any():
-            original[:, constant_mask] = self.data_min_[constant_mask]
+            original[:, constant_mask] = data_min[constant_mask]
 
         return original
 

@@ -34,21 +34,37 @@ import os
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, TypedDict
 
 import numpy as np
 import pandas as pd
 
 from .exceptions import ArtifactError, ConfigurationError, DataError
 
-__all__ = ["FRED_KEY_ENV", "NAMES", "SERIES", "MacroPanel", "SampleConfig", "fetch_macro_panel", "load_macro_panel"]
+__all__ = [
+    "FRED_KEY_ENV",
+    "NAMES",
+    "SERIES",
+    "MacroPanel",
+    "SampleConfig",
+    "fetch_macro_panel",
+    "load_macro_panel",
+]
 
 #: Model variables in recursive order: output gap, inflation, policy rate.
 NAMES: Final[tuple[str, str, str]] = ("y", "pi", "i")
 FRED_KEY_ENV: Final = "FRED_API_KEY"
 
+
+class SeriesOptions(TypedDict, total=False):
+    """Options of a FRED observations request that differ between the series."""
+
+    units: str
+    aggregation_method: str
+
+
 #: FRED series behind each stored column, with the request options used.
-SERIES: Final[dict[str, tuple[str, dict[str, str]]]] = {
+SERIES: Final[dict[str, tuple[str, SeriesOptions]]] = {
     "pi": ("GDPDEF", {"units": "pc1"}),
     "gdp_real": ("GDPC1", {"units": "lin"}),
     "gdp_potential": ("GDPPOT", {"units": "lin"}),
@@ -56,6 +72,18 @@ SERIES: Final[dict[str, tuple[str, dict[str, str]]]] = {
 }
 _CSV: Final = "macro_panel.csv"
 _META: Final = "macro_panel.json"
+
+
+def _position(index: pd.Index, key: pd.Period) -> int:
+    """Integer position of ``key`` in ``index``.
+
+    Raises:
+        DataError: If ``key`` occurs more than once, where pandas returns a slice or a mask.
+    """
+    location = index.get_loc(key)
+    if not isinstance(location, (int, np.integer)):
+        raise DataError(f"{key} occurs more than once in the index")
+    return int(location)
 
 
 @dataclass(frozen=True)
@@ -79,7 +107,10 @@ class SampleConfig:
     fetch_start: str = "1976-07-01"
 
     def __post_init__(self) -> None:
-        start, end, oos = (pd.Period(p, "Q") for p in (self.train_start, self.train_end, self.oos_start))
+        start, end, oos = (
+            pd.Period(p, "Q")
+            for p in (self.train_start, self.train_end, self.oos_start)
+        )
         if not start < end < oos:
             raise ValueError("windows must satisfy train_start < train_end < oos_start")
         if self.tvp_training_quarters < 1 or self.order < 1:
@@ -104,29 +135,41 @@ class MacroPanel:
     data: pd.DataFrame
     config: SampleConfig = field(default_factory=SampleConfig)
     retrieved: str = ""
-    source: Mapping[str, str] = field(default_factory=lambda: {k: v[0] for k, v in SERIES.items()})
+    source: Mapping[str, str] = field(
+        default_factory=lambda: {k: v[0] for k, v in SERIES.items()}
+    )
 
     def __post_init__(self) -> None:
         frame = self.data
-        if not isinstance(frame.index, pd.PeriodIndex) or not str(frame.index.freqstr).upper().startswith("Q"):
+        if not isinstance(frame.index, pd.PeriodIndex) or not str(
+            frame.index.freqstr
+        ).upper().startswith("Q"):
             raise DataError("panel index must be a quarterly PeriodIndex")
         missing = [c for c in NAMES if c not in frame.columns]
         if missing:
             raise DataError(f"panel lacks columns {missing}")
-        if not frame.index.equals(pd.period_range(frame.index[0], frame.index[-1], freq="Q")):
+        if not frame.index.equals(
+            pd.period_range(frame.index[0], frame.index[-1], freq="Q")
+        ):
             raise DataError("panel has missing or unsorted quarters")
         if not np.isfinite(frame.loc[:, list(NAMES)].to_numpy(dtype=float)).all():
             raise DataError("panel contains missing or non-finite values in y, pi or i")
         cfg = self.config
         start, end = pd.Period(cfg.train_start, "Q"), pd.Period(cfg.train_end, "Q")
         if start not in frame.index or end not in frame.index:
-            raise DataError(f"panel ({frame.index[0]} to {frame.index[-1]}) does not cover the training window")
+            raise DataError(
+                f"panel ({frame.index[0]} to {frame.index[-1]}) does not cover the training window"
+            )
         if pd.Period(cfg.oos_start, "Q") not in frame.index:
-            raise DataError(f"panel ends at {frame.index[-1]}, before the out-of-sample start {cfg.oos_start}")
-        presample = int(frame.index.get_loc(start))
+            raise DataError(
+                f"panel ends at {frame.index[-1]}, before the out-of-sample start {cfg.oos_start}"
+            )
+        presample = _position(frame.index, start)
         needed = cfg.tvp_training_quarters + cfg.order
         if presample < needed:
-            raise DataError(f"{presample} quarters precede {cfg.train_start}; the TVP training sample needs {needed}")
+            raise DataError(
+                f"{presample} quarters precede {cfg.train_start}; the TVP training sample needs {needed}"
+            )
 
     def _slice(self, first: str | None, last: str | None) -> pd.DataFrame:
         return self.data.loc[first:last, list(NAMES)].copy()
@@ -149,8 +192,10 @@ class MacroPanel:
     @property
     def tvp(self) -> pd.DataFrame:
         """``full`` preceded by the TVP training sample and the initial lags."""
-        start = int(self.data.index.get_loc(pd.Period(self.config.train_start, "Q")))
-        return self.data.iloc[start - (self.config.tvp_training_quarters + self.config.order):][list(NAMES)].copy()
+        start = _position(self.data.index, pd.Period(self.config.train_start, "Q"))
+        return self.data.iloc[
+            start - (self.config.tvp_training_quarters + self.config.order) :
+        ][list(NAMES)].copy()
 
     def save(self, directory: str | os.PathLike[str]) -> Path:
         """Write the panel (``macro_panel.csv``) and its metadata (``macro_panel.json``).
@@ -163,7 +208,11 @@ class MacroPanel:
         out = self.data.copy()
         out.index = out.index.astype(str)
         out.to_csv(target / _CSV, index_label="quarter", float_format="%.10g")
-        meta = {"config": asdict(self.config), "retrieved": self.retrieved, "source": dict(self.source)}
+        meta = {
+            "config": asdict(self.config),
+            "retrieved": self.retrieved,
+            "source": dict(self.source),
+        }
         (target / _META).write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
         return target
 
@@ -185,10 +234,14 @@ def load_macro_panel(directory: str | os.PathLike[str]) -> MacroPanel:
         config = SampleConfig(**meta["config"])
     except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise ArtifactError(f"macro panel in {source} is malformed: {exc}") from exc
-    return MacroPanel(frame, config, str(meta.get("retrieved", "")), dict(meta.get("source", {})))
+    return MacroPanel(
+        frame, config, str(meta.get("retrieved", "")), dict(meta.get("source", {}))
+    )
 
 
-def fetch_macro_panel(api_key: str | None = None, *, config: SampleConfig | None = None) -> MacroPanel:
+def fetch_macro_panel(
+    api_key: str | None = None, *, config: SampleConfig | None = None
+) -> MacroPanel:
     """Download the four FRED series and build the panel.
 
     Inflation is the year-over-year percent change of the GDP deflator, the output gap is
@@ -209,20 +262,30 @@ def fetch_macro_panel(api_key: str | None = None, *, config: SampleConfig | None
     cfg = config if config is not None else SampleConfig()
     key = api_key or os.environ.get(FRED_KEY_ENV)
     if not key:
-        raise ConfigurationError(f"no FRED API key: pass api_key or set the {FRED_KEY_ENV} environment variable")
+        raise ConfigurationError(
+            f"no FRED API key: pass api_key or set the {FRED_KEY_ENV} environment variable"
+        )
     try:
         import fedfred as fd
-    except ImportError as exc:                                     # pragma: no cover - declared dependency
+    except ImportError as exc:  # pragma: no cover - declared dependency
         raise ConfigurationError("fedfred is required to download data") from exc
 
     client = fd.FredAPI(api_key=key, cache_mode=True, cache_size=256)
     columns: dict[str, pd.Series] = {}
     for name, (series_id, options) in SERIES.items():
         observations = client.get_series_observations(
-            series_id=series_id, observation_start=cfg.fetch_start, frequency="q", **options
+            series_id=series_id,
+            observation_start=cfg.fetch_start,
+            frequency="q",
+            **options,
         )
-        if not isinstance(observations, pd.DataFrame) or "value" not in observations.columns:
-            raise DataError(f"unexpected FRED response for {series_id}: {type(observations).__name__}")
+        if (
+            not isinstance(observations, pd.DataFrame)
+            or "value" not in observations.columns
+        ):
+            raise DataError(
+                f"unexpected FRED response for {series_id}: {type(observations).__name__}"
+            )
         columns[name] = fd.FredHelpers.to_pd_series(observations, name)
 
     frame = pd.concat(columns, axis=1, sort=True)

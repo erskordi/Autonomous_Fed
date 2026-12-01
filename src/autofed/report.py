@@ -106,10 +106,21 @@ class NotebookSession:
         'Figure 99.1'
     """
 
-    def __init__(self, stem: str, *, number: int, title: str = "", workspace: Workspace | None = None,
-                 apply_style: bool = True, clean: bool = True, dpi: int = 300) -> None:
+    def __init__(
+        self,
+        stem: str,
+        *,
+        number: int,
+        title: str = "",
+        workspace: Workspace | None = None,
+        apply_style: bool = True,
+        clean: bool = True,
+        dpi: int = 300,
+    ) -> None:
         if not stem or stem.endswith(".ipynb"):
-            raise ValueError(f"stem must be the notebook file name without extension, got {stem!r}")
+            raise ValueError(
+                f"stem must be the notebook file name without extension, got {stem!r}"
+            )
         if number < 0:
             raise ValueError(f"number must be non-negative, got {number}")
         self.stem = stem
@@ -140,33 +151,65 @@ class NotebookSession:
         """Registered exhibits in order of first appearance."""
         return list(self._exhibits.values())
 
-    def _register(self, kind: Kind, slug: str, title: str, note: str | None, suffix: str) -> Exhibit:
+    def _register(
+        self, kind: Kind, slug: str, title: str, note: str | None, suffix: str
+    ) -> Exhibit:
         if not _SLUG.match(slug):
-            raise ValueError(f"slug must be lower-case words joined by underscores, got {slug!r}")
+            raise ValueError(
+                f"slug must be lower-case words joined by underscores, got {slug!r}"
+            )
         if not title.strip():
             raise ValueError("every exhibit needs a title")
         numbers = self._numbers[kind]
-        number = numbers.setdefault(slug, len(numbers) + 1)      # re-running a cell keeps its number
+        number = numbers.setdefault(
+            slug, len(numbers) + 1
+        )  # re-running a cell keeps its number
         file = f"{_PREFIX[kind]}_{self.number:02d}_{number:02d}_{slug}{suffix}"
-        exhibit = Exhibit(kind, number, self.label(kind, number), slug, title.strip(), note, file)
+        exhibit = Exhibit(
+            kind, number, self.label(kind, number), slug, title.strip(), note, file
+        )
         self._exhibits[(kind, slug)] = exhibit
-        manifest = {"notebook": self.stem, "title": self.title, "exhibits": [asdict(e) for e in self.exhibits]}
-        (self.figure_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        manifest = {
+            "notebook": self.stem,
+            "title": self.title,
+            "exhibits": [asdict(e) for e in self.exhibits],
+        }
+        (self.figure_dir / "manifest.json").write_text(
+            json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+        )
         return exhibit
 
-    def _finish(self, fig: Figure, exhibit: Exhibit, show: bool, *, fixed_layout: bool = False) -> None:
+    def _finish(
+        self, fig: Figure, exhibit: Exhibit, show: bool, *, fixed_layout: bool = False
+    ) -> None:
         # Table images place every element by hand. Matplotlib re-installs the rcParams layout engine
         # after a tight-bbox save, so the style's constrained layout is switched off around them.
-        context = (mpl.rc_context({"figure.constrained_layout.use": False}) if fixed_layout
-                   else contextlib.nullcontext())
+        context = (
+            mpl.rc_context({"figure.constrained_layout.use": False})
+            if fixed_layout
+            else contextlib.nullcontext()
+        )
         with context:
-            fig.savefig(self.figure_dir / exhibit.file, dpi=self.dpi, bbox_inches="tight", facecolor="white")
+            fig.savefig(
+                self.figure_dir / exhibit.file,
+                dpi=self.dpi,
+                bbox_inches="tight",
+                facecolor="white",
+            )
             if show:
                 plt.show()
             plt.close(fig)
 
     # ------------------------------------------------------------------ exhibits
-    def figure(self, fig: Figure, slug: str, title: str, *, note: str | None = None, show: bool = True) -> Exhibit:
+    def figure(
+        self,
+        fig: Figure,
+        slug: str,
+        title: str,
+        *,
+        note: str | None = None,
+        show: bool = True,
+    ) -> Exhibit:
         """Number, caption, save and display a figure.
 
         The caption ``"Figure N.k: title"`` becomes the figure's super-title; ``note`` is printed
@@ -190,18 +233,42 @@ class NotebookSession:
             raise TypeError(f"expected matplotlib Figure, got {type(fig).__name__}")
         exhibit = self._register("figure", slug, title, note, ".png")
         width_chars = max(int(fig.get_figwidth() * 11.5), 40)
-        fig.suptitle("\n".join(textwrap.wrap(f"{exhibit.label}: {exhibit.title}", width=width_chars)),
-                     fontsize=10.5, fontweight="bold", x=0.01, ha="left")
+        fig.suptitle(
+            "\n".join(
+                textwrap.wrap(f"{exhibit.label}: {exhibit.title}", width=width_chars)
+            ),
+            fontsize=10.5,
+            fontweight="bold",
+            x=0.01,
+            ha="left",
+        )
         if note:
-            fig.text(0.01, -0.015, "\n".join(textwrap.wrap(note, width=int(width_chars * 1.25))),
-                     ha="left", va="top", fontsize=8, fontstyle="italic", color="#333333")
+            fig.text(
+                0.01,
+                -0.015,
+                "\n".join(textwrap.wrap(note, width=int(width_chars * 1.25))),
+                ha="left",
+                va="top",
+                fontsize=8,
+                fontstyle="italic",
+                color="#333333",
+            )
         self._finish(fig, exhibit, show)
         return exhibit
 
-    def table(self, frame: pd.DataFrame, slug: str, title: str, *, note: str | None = None,
-              formats: Mapping[str, _tables.Formatter] | None = None,
-              float_format: _tables.Formatter = "{:.3f}", index: bool = True, fontsize: float = 9.0,
-              show: bool = True) -> Exhibit:
+    def table(
+        self,
+        frame: pd.DataFrame,
+        slug: str,
+        title: str,
+        *,
+        note: str | None = None,
+        formats: Mapping[str, _tables.Formatter] | None = None,
+        float_format: _tables.Formatter = "{:.3f}",
+        index: bool = True,
+        fontsize: float = 9.0,
+        show: bool = True,
+    ) -> Exhibit:
         """Number, render, save and display a DataFrame as a Matplotlib table.
 
         Writes ``figures/<stem>/tab_NN_kk_<slug>.png`` and the underlying numbers to a ``.csv`` of
@@ -221,17 +288,35 @@ class NotebookSession:
         Returns:
             The registered exhibit.
         """
-        header, rows, align, groups = _tables.frame_to_cells(frame, index=index, formats=formats,
-                                                            float_format=float_format)
+        header, rows, align, groups = _tables.frame_to_cells(
+            frame, index=index, formats=formats, float_format=float_format
+        )
         exhibit = self._register("table", slug, title, note, ".png")
-        frame.to_csv(self.figure_dir / exhibit.file.replace(".png", ".csv"), index=index)
-        fig = _tables.render_table(header, rows, align, caption=f"{exhibit.label}: {exhibit.title}", note=note,
-                                   group_rows=groups, fontsize=fontsize)
+        frame.to_csv(
+            self.figure_dir / exhibit.file.replace(".png", ".csv"), index=index
+        )
+        fig = _tables.render_table(
+            header,
+            rows,
+            align,
+            caption=f"{exhibit.label}: {exhibit.title}",
+            note=note,
+            group_rows=groups,
+            fontsize=fontsize,
+        )
         self._finish(fig, exhibit, show, fixed_layout=True)
         return exhibit
 
-    def listing(self, text: str, slug: str, title: str, *, note: str | None = None, fontsize: float = 9.0,
-                show: bool = True) -> Exhibit:
+    def listing(
+        self,
+        text: str,
+        slug: str,
+        title: str,
+        *,
+        note: str | None = None,
+        fontsize: float = 9.0,
+        show: bool = True,
+    ) -> Exhibit:
         """Number, render, save and display a verbatim text block as a table exhibit.
 
         For estimation summaries that a library returns as formatted text. The text is also written
@@ -241,8 +326,15 @@ class NotebookSession:
         if not isinstance(text, str) or not text.strip():
             raise ValueError("listing text must be a non-empty string")
         exhibit = self._register("table", slug, title, note, ".png")
-        (self.figure_dir / exhibit.file.replace(".png", ".txt")).write_text(text.rstrip("\n") + "\n", encoding="utf-8")
-        fig = _tables.render_listing(text, caption=f"{exhibit.label}: {exhibit.title}", note=note, fontsize=fontsize)
+        (self.figure_dir / exhibit.file.replace(".png", ".txt")).write_text(
+            text.rstrip("\n") + "\n", encoding="utf-8"
+        )
+        fig = _tables.render_listing(
+            text,
+            caption=f"{exhibit.label}: {exhibit.title}",
+            note=note,
+            fontsize=fontsize,
+        )
         self._finish(fig, exhibit, show, fixed_layout=True)
         return exhibit
 
@@ -251,7 +343,9 @@ class NotebookSession:
         """Create and return a sub-directory of the shared artifacts directory."""
         return self.workspace.artifact_dir(*parts)
 
-    def export_pdf(self, *, engine: Engine = "auto", wait: float = 20.0, allow_stale: bool = False) -> Path | None:
+    def export_pdf(
+        self, *, engine: Engine = "auto", wait: float = 20.0, allow_stale: bool = False
+    ) -> Path | None:
         """Convert this notebook to ``documents/<stem>.pdf``. Call it in the last cell.
 
         A kernel can only convert the copy of the notebook that is saved on disk. The method waits
@@ -274,8 +368,10 @@ class NotebookSession:
         """
         notebook = self.workspace.root / f"{self.stem}.ipynb"
         if not notebook.is_file():
-            raise ConfigurationError(f"{notebook} not found; run the notebook from its own directory "
-                                     f"or set AUTOFED_WORKSPACE")
+            raise ConfigurationError(
+                f"{notebook} not found; run the notebook from its own directory "
+                f"or set AUTOFED_WORKSPACE"
+            )
         if not allow_stale and not self._wait_until_saved(notebook, wait):
             warnings.warn(
                 f"{notebook.name} on disk does not yet contain this run's outputs, so no PDF was written. "
@@ -298,20 +394,20 @@ class NotebookSession:
         shell = self._shell()
         if shell is None:
             return
-        with contextlib.suppress(Exception):                      # not the inline backend: nothing to set
+        with contextlib.suppress(Exception):  # not the inline backend: nothing to set
             shell.run_line_magic("config", "InlineBackend.figure_format = 'retina'")
 
     @staticmethod
     def _shell() -> Any:
         try:
             from IPython import get_ipython
-        except ImportError:                                        # plain Python
+        except ImportError:  # plain Python
             return None
         return get_ipython()
 
     def _watch_cells(self) -> None:
         """Record when each cell finishes, so the export can tell a fresh save from an old one."""
-        global _ACTIVE_HOOK  # noqa: PLW0603 - one hook per kernel, replaced when the session is re-created
+        global _ACTIVE_HOOK
         shell = self._shell()
         if shell is None:
             return
@@ -330,7 +426,7 @@ class NotebookSession:
         shell = self._shell()
         if shell is None:
             return True
-        needed = int(shell.execution_count) - 1                    # every cell before the export cell
+        needed = int(shell.execution_count) - 1  # every cell before the export cell
         deadline = time.monotonic() + max(wait, 0.0)
         while True:
             saved_after_run = notebook.stat().st_mtime >= self._last_cell_end - 1.0

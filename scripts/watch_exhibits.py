@@ -1,6 +1,7 @@
 # MIT License
 # Copyright (c) 2026 Nikhil Sunder
 # SPDX-License-Identifier: MIT
+# The page's TeX table maps commands to Greek letters and mathematical symbols on purpose.
 """Run monitor for the Autonomous Fed notebook pipeline.
 
 Serves a local page that shows, live, what ``scripts/run_notebooks.sh`` is doing: the state of
@@ -30,24 +31,39 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Final, TypeVar
+from typing import Any, Final
 from urllib.parse import quote, unquote, urlsplit
-
-T = TypeVar("T")
 
 #: Line nbconvert writes, at debug level, immediately before the source of each cell it executes.
 CELL_MARK: Final = "[NbConvertApp] Executing cell:"
 #: ``fig_07_01_reward_function.png`` -> ("fig", "07", "01", "reward_function").
 EXHIBIT_RE: Final = re.compile(r"^(fig|tab)_(\d+)_(\d+)_(.+)\.png$")
 #: Keys of ``artifacts/rl/config.json`` shown on the page, in display order.
-CONFIG_KEYS: Final = ("pi_star", "omega_pi", "omega_y", "omega_di", "penalty_weight", "penalty_band", "gamma", "t_max",
-                      "stop_pi_band", "stop_y_band", "action_high", "total_timesteps", "q_episodes", "economies", "seed")
+CONFIG_KEYS: Final = (
+    "pi_star",
+    "omega_pi",
+    "omega_y",
+    "omega_di",
+    "penalty_weight",
+    "penalty_band",
+    "gamma",
+    "t_max",
+    "stop_pi_band",
+    "stop_y_band",
+    "action_high",
+    "total_timesteps",
+    "q_episodes",
+    "economies",
+    "seed",
+)
 #: Notebook that writes ``artifacts/rl/config.json``; until it has run, the file is the previous run's.
 CONFIG_NOTEBOOK: Final = "07_rl_environments.ipynb"
 #: Terminal colour codes, which IPython puts in the tracebacks nbconvert logs.
 ANSI_RE: Final = re.compile(r"\x1b\[[0-9;]*m")
 MAX_TABLE_ROWS: Final = 80
 GIT_TTL: Final = 20.0
+#: What reading and summarising the run's files can raise; the page reports these.
+STATE_ERRORS: Final = (OSError, ValueError, LookupError, TypeError, AttributeError)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,8 +98,14 @@ class Paths:
         if not notebooks.is_dir():
             raise NotADirectoryError(f"no notebooks directory under {root}")
         logs = notebooks / "logs"
-        return cls(root=root, notebooks=notebooks, figures=notebooks / "figures", artifacts=notebooks / "artifacts",
-                   logs=logs, events=logs / "run_events.tsv")
+        return cls(
+            root=root,
+            notebooks=notebooks,
+            figures=notebooks / "figures",
+            artifacts=notebooks / "artifacts",
+            logs=logs,
+            events=logs / "run_events.tsv",
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,7 +131,7 @@ _CACHE: dict[tuple[str, Path], tuple[float, int, Any]] = {}
 _CACHE_LOCK = threading.Lock()
 
 
-def cached(kind: str, path: Path, loader: Callable[[Path], T]) -> T | None:
+def cached[T](kind: str, path: Path, loader: Callable[[Path], T]) -> T | None:
     """Return ``loader(path)``, reloading only when the file's size or modification time changed.
 
     Returns ``None`` when the file is missing or unreadable, which is routine here: notebooks clear
@@ -141,7 +163,11 @@ def load_json(path: Path) -> Any:
 def count_code_cells(path: Path) -> int:
     """Number of cells nbconvert will execute: code cells with a non-blank source."""
     cells = load_json(path).get("cells", [])
-    return sum(1 for cell in cells if cell.get("cell_type") == "code" and "".join(cell.get("source", "")).strip())
+    return sum(
+        1
+        for cell in cells
+        if cell.get("cell_type") == "code" and "".join(cell.get("source", "")).strip()
+    )
 
 
 def load_table(path: Path) -> dict[str, Any]:
@@ -150,7 +176,11 @@ def load_table(path: Path) -> dict[str, Any]:
         rows = list(csv.reader(handle))
     if not rows:
         raise ValueError(f"empty table: {path}")
-    return {"header": rows[0], "rows": rows[1:1 + MAX_TABLE_ROWS], "total": len(rows) - 1}
+    return {
+        "header": rows[0],
+        "rows": rows[1 : 1 + MAX_TABLE_ROWS],
+        "total": len(rows) - 1,
+    }
 
 
 def scan_log(path: Path) -> dict[str, Any]:
@@ -169,7 +199,12 @@ def scan_log(path: Path) -> dict[str, Any]:
 def tail(path: Path, lines: int) -> str:
     """Last ``lines`` lines of a text file without colour codes, or an empty string if it cannot be read."""
     try:
-        return ANSI_RE.sub("", "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]))
+        return ANSI_RE.sub(
+            "",
+            "\n".join(
+                path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+            ),
+        )
     except OSError:
         return ""
 
@@ -196,7 +231,15 @@ def read_events(path: Path) -> list[Event]:
             stamp = float(parts[0])
         except ValueError:
             continue
-        events.append(Event(time=stamp, run_id=parts[1], kind=parts[2], notebook=parts[3], value=parts[4]))
+        events.append(
+            Event(
+                time=stamp,
+                run_id=parts[1],
+                kind=parts[2],
+                notebook=parts[3],
+                value=parts[4],
+            )
+        )
     return events
 
 
@@ -242,12 +285,20 @@ def build_run(events: list[Event], now: float) -> dict[str, Any] | None:
         if event.kind == "begin":
             pid = int(event.value) if event.value.isdigit() else None
         elif event.kind == "plan":
-            steps[event.notebook] = {"name": event.notebook, "state": "pending", "started": None, "seconds": None,
-                                     "previous": previous.get(event.notebook)}
+            steps[event.notebook] = {
+                "name": event.notebook,
+                "state": "pending",
+                "started": None,
+                "seconds": None,
+                "previous": previous.get(event.notebook),
+            }
         elif event.kind == "start" and step is not None:
             step.update(state="running", started=event.time)
         elif event.kind in ("ok", "fail") and step is not None:
-            step.update(state="ok" if event.kind == "ok" else "failed", seconds=_seconds(event.value))
+            step.update(
+                state="ok" if event.kind == "ok" else "failed",
+                seconds=_seconds(event.value),
+            )
         elif event.kind == "end":
             status, ended = event.value or "ok", event.time
     if status == "running" and pid is not None and not pid_alive(pid):
@@ -265,8 +316,14 @@ def build_run(events: list[Event], now: float) -> dict[str, Any] | None:
             remaining += step["previous"]
         else:
             remaining += max(step["previous"] - (now - step["started"]), 0.0)
-    return {"id": run_id, "status": status, "started": current[0].time, "ended": ended, "steps": list(steps.values()),
-            "eta": remaining if status == "running" else None}
+    return {
+        "id": run_id,
+        "status": status,
+        "started": current[0].time,
+        "ended": ended,
+        "steps": list(steps.values()),
+        "eta": remaining if status == "running" else None,
+    }
 
 
 def list_exhibits(paths: Paths, run_started: float) -> list[dict[str, Any]]:
@@ -292,32 +349,56 @@ def list_exhibits(paths: Paths, run_started: float) -> list[dict[str, Any]]:
             except OSError:
                 continue
             info, match = listed.get(png.name, {}), EXHIBIT_RE.match(png.name)
-            kind = info.get("kind") or ("table" if png.name.startswith("tab_") else "figure")
+            kind = info.get("kind") or (
+                "table" if png.name.startswith("tab_") else "figure"
+            )
             label, title = png.stem, ""
             if match is not None:
                 label = f"{'Figure' if match[1] == 'fig' else 'Table'} {int(match[2])}.{int(match[3])}"
                 title = match[4].replace("_", " ")
             relative = png.relative_to(paths.notebooks).as_posix()
-            items.append({"file": png.name, "kind": kind, "label": info.get("label") or label,
-                          "title": info.get("title") or title, "note": info.get("note") or "", "mtime": mtime,
-                          "fresh": mtime >= run_started, "url": f"/files/{quote(relative)}?v={int(mtime)}",
-                          "table": cached("csv", png.with_suffix(".csv"), load_table) if kind == "table" else None})
+            items.append(
+                {
+                    "file": png.name,
+                    "kind": kind,
+                    "label": info.get("label") or label,
+                    "title": info.get("title") or title,
+                    "note": info.get("note") or "",
+                    "mtime": mtime,
+                    "fresh": mtime >= run_started,
+                    "url": f"/files/{quote(relative)}?v={int(mtime)}",
+                    "table": cached("csv", png.with_suffix(".csv"), load_table)
+                    if kind == "table"
+                    else None,
+                }
+            )
         heading = manifest.get("title") if isinstance(manifest, dict) else None
-        groups.append({"notebook": folder.name, "title": heading or "", "exhibits": items})
+        groups.append(
+            {"notebook": folder.name, "title": heading or "", "exhibits": items}
+        )
     return groups
 
 
-def recent_artifacts(paths: Paths, since: float, limit: int = 8) -> list[dict[str, Any]]:
+def recent_artifacts(
+    paths: Paths, since: float, limit: int = 8
+) -> list[dict[str, Any]]:
     """The ``limit`` most recently written artifact files modified at or after ``since``."""
     found: list[dict[str, Any]] = []
     if not paths.artifacts.is_dir():
         return found
     for path in paths.artifacts.rglob("*"):
-        if any(part.startswith("_") for part in path.relative_to(paths.artifacts).parts):
+        if any(
+            part.startswith("_") for part in path.relative_to(paths.artifacts).parts
+        ):
             continue
         try:
             if path.is_file() and path.stat().st_mtime >= since:
-                found.append({"path": path.relative_to(paths.artifacts).as_posix(), "mtime": path.stat().st_mtime})
+                found.append(
+                    {
+                        "path": path.relative_to(paths.artifacts).as_posix(),
+                        "mtime": path.stat().st_mtime,
+                    }
+                )
         except OSError:
             continue
     return sorted(found, key=lambda item: item["mtime"], reverse=True)[:limit]
@@ -332,14 +413,21 @@ def git_info(root: Path, now: float) -> dict[str, Any] | None:
         return _GIT["value"]  # type: ignore[no-any-return]
 
     def git(*args: str) -> str:
-        done = subprocess.run(["git", "--no-optional-locks", "-C", str(root), *args], capture_output=True, text=True,
-                              timeout=5, check=True)
+        done = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(root), *args],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
         return done.stdout
 
     try:
-        value: dict[str, Any] | None = {"branch": git("rev-parse", "--abbrev-ref", "HEAD").strip(),
-                                        "commit": git("rev-parse", "--short", "HEAD").strip(),
-                                        "dirty": len(git("status", "--porcelain").splitlines())}
+        value: dict[str, Any] | None = {
+            "branch": git("rev-parse", "--abbrev-ref", "HEAD").strip(),
+            "commit": git("rev-parse", "--short", "HEAD").strip(),
+            "dirty": len(git("status", "--porcelain").splitlines()),
+        }
     except (OSError, subprocess.SubprocessError):
         value = None
     _GIT.update(at=now, value=value)
@@ -358,9 +446,16 @@ def build_state(paths: Paths) -> dict[str, Any]:
         log = paths.logs / f"{Path(step['name']).stem}.log"
         if step["state"] == "running":
             scan = cached("log", log, scan_log) or {"started": 0, "current": ""}
-            active = {"name": step["name"], "started": step["started"], "previous": step["previous"],
-                      "cells_total": cached("cells", paths.notebooks / step["name"], count_code_cells),
-                      "cells_started": scan["started"], "current": scan["current"]}
+            active = {
+                "name": step["name"],
+                "started": step["started"],
+                "previous": step["previous"],
+                "cells_total": cached(
+                    "cells", paths.notebooks / step["name"], count_code_cells
+                ),
+                "cells_started": scan["started"],
+                "current": scan["current"],
+            }
         elif step["state"] == "failed":
             failure = {"name": step["name"], "log": failure_excerpt(log)}
 
@@ -369,14 +464,27 @@ def build_state(paths: Paths) -> dict[str, Any]:
     config: dict[str, Any] | None = None
     if isinstance(raw, dict):
         written = config_path.stat().st_mtime if config_path.exists() else 0.0
-        awaited = any(step["name"] == CONFIG_NOTEBOOK and step["state"] in ("pending", "running")
-                      for step in (run["steps"] if run is not None else []))
-        config = {"values": {key: raw[key] for key in CONFIG_KEYS if key in raw}, "written": written,
-                  "stale": awaited and written < run_started}
+        awaited = any(
+            step["name"] == CONFIG_NOTEBOOK and step["state"] in ("pending", "running")
+            for step in (run["steps"] if run is not None else [])
+        )
+        config = {
+            "values": {key: raw[key] for key in CONFIG_KEYS if key in raw},
+            "written": written,
+            "stale": awaited and written < run_started,
+        }
 
-    return {"now": now, "repo": paths.root.name, "git": git_info(paths.root, now), "run": run, "active": active,
-            "failure": failure, "config": config, "groups": list_exhibits(paths, run_started),
-            "artifacts": recent_artifacts(paths, run_started) if run is not None else []}
+    return {
+        "now": now,
+        "repo": paths.root.name,
+        "git": git_info(paths.root, now),
+        "run": run,
+        "active": active,
+        "failure": failure,
+        "config": config,
+        "groups": list_exhibits(paths, run_started),
+        "artifacts": recent_artifacts(paths, run_started) if run is not None else [],
+    }
 
 
 def make_handler(paths: Paths) -> type[BaseHTTPRequestHandler]:
@@ -395,7 +503,7 @@ def make_handler(paths: Paths) -> type[BaseHTTPRequestHandler]:
             except (BrokenPipeError, ConnectionResetError):
                 pass  # the tab was closed or reloaded mid-response
 
-        def do_GET(self) -> None:  # noqa: N802 (name fixed by http.server)
+        def do_GET(self) -> None:
             route = unquote(urlsplit(self.path).path)
             if route == "/":
                 self._send(200, "text/html; charset=utf-8", PAGE.encode("utf-8"))
@@ -404,13 +512,21 @@ def make_handler(paths: Paths) -> type[BaseHTTPRequestHandler]:
             elif route == "/api/state":
                 try:
                     body = json.dumps(build_state(paths)).encode("utf-8")
-                except Exception as error:  # report it on the page instead of killing the request thread
-                    self._send(500, "application/json", json.dumps({"error": repr(error)}).encode("utf-8"))
+                except STATE_ERRORS as error:  # report it on the page instead of killing the request thread
+                    self._send(
+                        500,
+                        "application/json",
+                        json.dumps({"error": repr(error)}).encode("utf-8"),
+                    )
                     return
                 self._send(200, "application/json", body)
             elif route.startswith("/files/"):
                 target = (served_root / route.removeprefix("/files/")).resolve()
-                if target.suffix != ".png" or not target.is_relative_to(served_root) or not target.is_file():
+                if (
+                    target.suffix != ".png"
+                    or not target.is_relative_to(served_root)
+                    or not target.is_file()
+                ):
                     self._send(404, "text/plain; charset=utf-8", b"not found")
                     return
                 try:
@@ -420,7 +536,7 @@ def make_handler(paths: Paths) -> type[BaseHTTPRequestHandler]:
             else:
                 self._send(404, "text/plain; charset=utf-8", b"not found")
 
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 (name fixed by http.server)
+        def log_message(self, format: str, *args: Any) -> None:
             return  # one line per two-second poll would bury anything useful
 
     return Handler
@@ -472,6 +588,15 @@ td.n,th.n{text-align:right}
 cursor:zoom-out}#box img{max-width:96vw;max-height:96vh;background:#fff}
 #lost{display:none;background:var(--bad);color:#fff;padding:6px 24px}a{color:var(--accent)}
 @media (max-width:900px){#layout{grid-template-columns:1fr}aside{position:static;max-height:none}}
+#layout{grid-template-columns:300px minmax(0,1fr)}
+aside{grid-template-columns:minmax(0,1fr);overflow-x:hidden}.card{min-width:0}
+aside pre{white-space:pre-wrap;overflow-wrap:anywhere}.kv dd,.warn,.flag span{min-width:0;overflow-wrap:anywhere}
+.step span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tex{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",Georgia,serif;font-size:1.15em;white-space:nowrap}
+.tex sub,.tex sup{font-size:.72em;line-height:0}
+.tex .ss{display:inline-flex;flex-direction:column;vertical-align:middle;font-size:.72em;line-height:1.05;margin-left:.05em}
+.tex .ss sub,.tex .ss sup{font-size:1em;line-height:inherit;vertical-align:baseline}
+code.raw{font-size:.9em;color:var(--mute)}
 </style></head><body>
 <div id="lost">Monitor process not reachable. The page shows the last state it received.</div>
 <header><h1>Autonomous Fed: run monitor</h1><span id="git" class="mute mono"></span><span id="status"></span>
@@ -506,9 +631,60 @@ const kv = (pairs) => `<dl class="kv">${pairs.map(([k, v]) => `<dt>${k}</dt><dd>
 const opened = new Map();
 let state = null;
 
+const SYMBOL = {alpha: "<i>α</i>", beta: "<i>β</i>", gamma: "<i>γ</i>", delta: "<i>δ</i>", epsilon: "<i>ϵ</i>", varepsilon: "<i>ε</i>",
+  zeta: "<i>ζ</i>", eta: "<i>η</i>", theta: "<i>θ</i>", kappa: "<i>κ</i>", lambda: "<i>λ</i>", mu: "<i>μ</i>", nu: "<i>ν</i>", xi: "<i>ξ</i>",
+  pi: "<i>π</i>", rho: "<i>ρ</i>", sigma: "<i>σ</i>", tau: "<i>τ</i>", phi: "<i>ϕ</i>", varphi: "<i>φ</i>", chi: "<i>χ</i>", psi: "<i>ψ</i>",
+  omega: "<i>ω</i>", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω", ell: "ℓ",
+  times: "×", cdot: "·", pm: "±", le: "≤", leq: "≤", ge: "≥", geq: "≥", neq: "≠", approx: "≈", infty: "∞", partial: "∂", sum: "∑",
+  ldots: "…", dots: "…", to: "→", in: "∈", quad: "\u2003"};
+const ACCENT = {hat: "\u0302", bar: "\u0304", tilde: "\u0303", dot: "\u0307"};
+
+// A small TeX-to-HTML converter for exhibit labels: Greek letters, sub- and superscripts, accents and
+// spacing. It throws on a command it does not know, and rich() then shows that expression as source.
+function tex(src) {
+  let i = 0;
+  const atom = () => {
+    const c = src[i++];
+    if (c === undefined) return "";
+    if (c === "{") { const inner = seq("}"); i++; return inner; }
+    if (c !== "\\") return /[A-Za-z]/.test(c) ? `<i>${c}</i>` : c === "-" ? "−" : esc(c);
+    const word = /^[A-Za-z]+/.exec(src.slice(i));
+    if (!word) { const s = src[i++]; return s === "," ? "\u2009" : " ;:".includes(s) ? " " : s === "!" ? "" : esc(s ?? ""); }
+    i += word[0].length;
+    while (src[i] === " ") i++;
+    const name = word[0];
+    if (name in SYMBOL) return SYMBOL[name];
+    if (name in ACCENT) return atom().replace(/(<\/i>)?$/, `${ACCENT[name]}$1`);
+    if (name === "mathrm" || name === "text") return atom().replace(/<\/?i>/g, "");
+    throw new Error(`unsupported TeX command: ${name}`);
+  };
+  const seq = (end) => {
+    let out = "";
+    while (i < src.length && src[i] !== end) {
+      if (src[i] === " ") { i++; continue; }
+      let base = "", sup = "", sub = "";
+      if (src[i] !== "^" && src[i] !== "_") base = atom();
+      while (src[i] === "^" || src[i] === "_") { if (src[i++] === "^") sup += atom(); else sub += atom(); }
+      if (end === undefined && out && ["−", "+", "="].includes(base)) base = `\u2009${base}\u2009`;
+      if (end === undefined && base === ",") base = ",\u2009";
+      out += base + (sup && sub ? `<span class="ss"><sup>${sup}</sup><sub>${sub}</sub></span>` : sup ? `<sup>${sup}</sup>` : sub ? `<sub>${sub}</sub>` : "");
+    }
+    return out;
+  };
+  return seq(undefined);
+}
+
+// Escape text and render each $...$ span in it as mathematics.
+function rich(text) {
+  return String(text ?? "").split(/\$(\S(?:[^$]*\S)?)\$/).map((part, k) => {
+    if (k % 2 === 0) return esc(part);
+    try { return `<span class="tex">${tex(part)}</span>`; } catch (error) { return `<code class="raw">$${esc(part)}$</code>`; }
+  }).join("");
+}
+
 function cell(v) {
   const n = Number(v);
-  if (v.trim() === "" || !Number.isFinite(n)) return [esc(v), false];
+  if (v.trim() === "" || !Number.isFinite(n)) return [rich(v), false];
   if (/^[+-]?\d+$/.test(v.trim())) return [esc(v), true];
   const a = Math.abs(n);
   const t = a >= 1000 ? n.toLocaleString("en-US", {maximumFractionDigits: 1}) : a >= 0.001 || a === 0 ? n.toFixed(3) : n.toExponential(2);
@@ -518,7 +694,7 @@ function cell(v) {
 function tableHtml(t) {
   const body = t.rows.map((r) => r.map(cell));
   const numeric = t.header.map((_, j) => body.length > 0 && body.every((r) => !r[j] || r[j][1] || r[j][0] === ""));
-  const head = t.header.map((h, j) => `<th class="${numeric[j] ? "n" : ""}">${esc(h)}</th>`).join("");
+  const head = t.header.map((h, j) => `<th class="${numeric[j] ? "n" : ""}">${rich(h)}</th>`).join("");
   const rows = body.map((r) => `<tr>${r.map((c, j) => `<td class="${numeric[j] ? "n" : ""}">${c[0]}</td>`).join("")}</tr>`).join("");
   const more = t.total > t.rows.length ? `<div class="note">Showing ${t.rows.length} of ${t.total} rows.</div>` : "";
   return `<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>${more}`;
@@ -527,8 +703,8 @@ function tableHtml(t) {
 function exhibitHtml(e) {
   const body = e.table ? tableHtml(e.table) : `<img class="zoom" loading="lazy" src="${esc(e.url)}" alt="${esc(e.label)}">`;
   const image = e.table ? ` <a href="#" class="zoom" data-src="${esc(e.url)}">rendered image</a>` : "";
-  return `<figure class="${e.fresh ? "fresh" : ""}"><figcaption><b>${esc(e.label)}</b>${esc(e.title)}${e.fresh ? '<span class="new">new</span>' : ""}</figcaption>
-    ${body}${e.note ? `<div class="note">${esc(e.note)}</div>` : ""}
+  return `<figure class="${e.fresh ? "fresh" : ""}"><figcaption><b>${esc(e.label)}</b>${rich(e.title)}${e.fresh ? '<span class="new">new</span>' : ""}</figcaption>
+    ${body}${e.note ? `<div class="note">${rich(e.note)}</div>` : ""}
     <div class="note mono">${esc(e.file)} &middot; written ${clock(e.mtime)}${image}</div></figure>`;
 }
 
@@ -597,7 +773,7 @@ function render() {
     const st = states.get(g.notebook), fresh = list.filter((e) => e.fresh).length;
     const open = opened.has(g.notebook) ? opened.get(g.notebook) : (st === "running" || fresh > 0 || !run || Boolean(q));
     if (d.open !== open) { d.dataset.auto = "1"; d.open = open; }
-    put(d.firstElementChild, `${st ? `<span class="dot d-${esc(st)}"></span>` : ""}<b>${esc(g.notebook)}</b><span class="mute">${esc(g.title)}</span>
+    put(d.firstElementChild, `${st ? `<span class="dot d-${esc(st)}"></span>` : ""}<b>${esc(g.notebook)}</b><span class="mute">${rich(g.title)}</span>
       <span class="mute" style="margin-left:auto">${list.length} exhibit${list.length === 1 ? "" : "s"}${fresh ? `, ${fresh} new` : ""}</span>`);
     put(d.lastElementChild, list.length ? list.map(exhibitHtml).join("") : '<span class="mute">No exhibits written yet.</span>');
   }
@@ -628,10 +804,21 @@ poll(); setInterval(poll, 2000); setInterval(() => state && render(), 1000);
 
 def main() -> None:
     """Serve the monitor until interrupted."""
-    parser = argparse.ArgumentParser(description="Live run monitor for the notebook pipeline.")
-    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="repository root")
-    parser.add_argument("--port", type=int, default=8765, help="loopback port to serve on")
-    parser.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
+    parser = argparse.ArgumentParser(
+        description="Live run monitor for the notebook pipeline."
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent,
+        help="repository root",
+    )
+    parser.add_argument(
+        "--port", type=int, default=8765, help="loopback port to serve on"
+    )
+    parser.add_argument(
+        "--no-browser", action="store_true", help="do not open a browser tab"
+    )
     args = parser.parse_args()
 
     try:
@@ -643,7 +830,9 @@ def main() -> None:
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(paths))
     except OSError as error:
-        raise SystemExit(f"cannot bind 127.0.0.1:{args.port} ({error}); is a monitor already running?") from error
+        raise SystemExit(
+            f"cannot bind 127.0.0.1:{args.port} ({error}); is a monitor already running?"
+        ) from error
 
     url = f"http://127.0.0.1:{args.port}/"
     print(f"monitoring {paths.notebooks}\nserving    {url}\nCtrl-C to stop", flush=True)

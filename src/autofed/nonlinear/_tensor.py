@@ -24,11 +24,17 @@
 
 from __future__ import annotations
 
-from typing import List, Sequence
+from collections.abc import Sequence
 
 import torch
 
-__all__ = ["_assign_flat_parameters", "_flatten_parameters", "_num_parameters", "_to_2d_tensor", "_validate_finite_tensor"]
+__all__ = [
+    "_assign_flat_parameters",
+    "_flatten_parameters",
+    "_num_parameters",
+    "_to_2d_tensor",
+    "_validate_finite_tensor",
+]
 
 
 def _to_2d_tensor(x: torch.Tensor) -> torch.Tensor:
@@ -50,7 +56,7 @@ def _validate_finite_tensor(x: torch.Tensor, name: str) -> None:
 
 def _flatten_parameters(parameters: Sequence[torch.nn.Parameter]) -> torch.Tensor:
     """Flatten a sequence of parameters into a single 1D tensor."""
-    flat_parts: List[torch.Tensor] = []
+    flat_parts: list[torch.Tensor] = []
     for parameter in parameters:
         flat_parts.append(parameter.detach().reshape(-1))
     if not flat_parts:
@@ -58,7 +64,9 @@ def _flatten_parameters(parameters: Sequence[torch.nn.Parameter]) -> torch.Tenso
     return torch.cat(flat_parts)
 
 
-def _assign_flat_parameters(parameters: Sequence[torch.nn.Parameter], flat_vector: torch.Tensor) -> None:
+def _assign_flat_parameters(
+    parameters: Sequence[torch.nn.Parameter], flat_vector: torch.Tensor
+) -> None:
     """Assign a flat parameter vector back into model parameters in-place."""
     if flat_vector.ndim != 1:
         raise ValueError("Flat parameter vector must be 1D.")
@@ -67,7 +75,7 @@ def _assign_flat_parameters(parameters: Sequence[torch.nn.Parameter], flat_vecto
     with torch.no_grad():
         for parameter in parameters:
             numel = parameter.numel()
-            parameter.copy_(flat_vector[offset:offset + numel].view_as(parameter))
+            parameter.copy_(flat_vector[offset : offset + numel].view_as(parameter))
             offset += numel
 
     if offset != flat_vector.numel():

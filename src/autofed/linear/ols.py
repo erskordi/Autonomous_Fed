@@ -86,12 +86,21 @@ class EquationFit:
         missing = [c for c in self.params.index if c not in X.columns]
         if missing:
             raise KeyError(f"design matrix lacks regressors {missing}")
-        values = X[list(self.params.index)].to_numpy(dtype=float) @ self.params.to_numpy(dtype=float)
+        values = X[list(self.params.index)].to_numpy(
+            dtype=float
+        ) @ self.params.to_numpy(dtype=float)
         return pd.Series(values, index=X.index, name=f"{self.name}_hat")
 
     def summary_frame(self) -> pd.DataFrame:
         """Coefficient table in the ``coef / std err / t / P>|t|`` layout."""
-        return pd.DataFrame({"coef": self.params, "std err": self.bse, "t": self.tvalues, "P>|t|": self.pvalues})
+        return pd.DataFrame(
+            {
+                "coef": self.params,
+                "std err": self.bse,
+                "t": self.tvalues,
+                "P>|t|": self.pvalues,
+            }
+        )
 
 
 def ols(y: pd.Series, X: pd.DataFrame, *, name: str) -> EquationFit:
@@ -171,7 +180,9 @@ def breusch_godfrey_lm(fit: EquationFit, nlags: int = 1) -> tuple[float, float]:
     if nlags < 1:
         raise ValueError(f"nlags must be positive, got {nlags}")
     e = fit.resid.to_numpy(dtype=float)
-    lagged = np.column_stack([np.concatenate([np.zeros(lag), e[:-lag]]) for lag in range(1, nlags + 1)])
+    lagged = np.column_stack(
+        [np.concatenate([np.zeros(lag), e[:-lag]]) for lag in range(1, nlags + 1)]
+    )
     Z = np.column_stack([fit.design.to_numpy(dtype=float), lagged])
     gamma, *_ = np.linalg.lstsq(Z, e, rcond=None)
     u = e - Z @ gamma

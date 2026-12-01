@@ -26,10 +26,9 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from ._tensor import (
     _assign_flat_parameters,
@@ -39,19 +38,27 @@ from ._tensor import (
     _validate_finite_tensor,
 )
 
-__all__ = ["LMTrainingResult", "LMValidationTrainingResult", "LevenbergMarquardtTrainer", "TimeSeriesSplit", "ValidationLevenbergMarquardtTrainer", "make_last_block_validation_split"]
+__all__ = [
+    "LMTrainingResult",
+    "LMValidationTrainingResult",
+    "LevenbergMarquardtTrainer",
+    "TimeSeriesSplit",
+    "ValidationLevenbergMarquardtTrainer",
+    "make_last_block_validation_split",
+]
 
 
 @dataclass
 class LMTrainingResult:
     """Container for LM training results."""
+
     best_loss: float
     final_loss: float
     epochs_completed: int
     mu_final: float
-    loss_history: List[float]
-    mu_history: List[float]
-    best_state_dict: Dict[str, torch.Tensor]
+    loss_history: list[float]
+    mu_history: list[float]
+    best_state_dict: dict[str, torch.Tensor]
 
 
 class LevenbergMarquardtTrainer:
@@ -69,9 +76,20 @@ class LevenbergMarquardtTrainer:
         delta = -(J^T J + mu I)^(-1) J^T e
     """
 
-    def __init__(self, mu_init: float = 1e-2, mu_increase: float = 10.0, mu_decrease: float = 0.1,
-                 mu_max: float = 1e12, max_epochs: int = 200, tol_grad: float = 1e-8, tol_step: float = 1e-8,
-                 tol_loss: float = 1e-12, device: Optional[torch.device] = None, dtype: torch.dtype = torch.float64, verbose: bool = False) -> None:
+    def __init__(
+        self,
+        mu_init: float = 1e-2,
+        mu_increase: float = 10.0,
+        mu_decrease: float = 0.1,
+        mu_max: float = 1e12,
+        max_epochs: int = 200,
+        tol_grad: float = 1e-8,
+        tol_step: float = 1e-8,
+        tol_loss: float = 1e-12,
+        device: torch.device | None = None,
+        dtype: torch.dtype = torch.float64,
+        verbose: bool = False,
+    ) -> None:
         if mu_init <= 0:
             raise ValueError("mu_init must be positive.")
         if mu_increase <= 1:
@@ -99,7 +117,9 @@ class LevenbergMarquardtTrainer:
         """Move model to desired device/dtype."""
         return model.to(device=self.device, dtype=self.dtype)
 
-    def _prepare_data(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    def _prepare_data(
+        self, x: torch.Tensor, y: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Move data to desired device/dtype and validate shapes."""
         x = _to_2d_tensor(x).to(device=self.device, dtype=self.dtype)
         y = _to_2d_tensor(y).to(device=self.device, dtype=self.dtype)
@@ -114,7 +134,9 @@ class LevenbergMarquardtTrainer:
 
         return x, y
 
-    def _residual_vector(self, model: nn.Module, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    def _residual_vector(
+        self, model: nn.Module, x: torch.Tensor, y: torch.Tensor
+    ) -> torch.Tensor:
         """
         Residual vector e = y_pred - y, flattened to shape (n_residuals,).
         """
@@ -122,7 +144,9 @@ class LevenbergMarquardtTrainer:
         residuals = (y_pred - y).reshape(-1)
         return residuals
 
-    def _jacobian(self, model: nn.Module, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    def _jacobian(
+        self, model: nn.Module, x: torch.Tensor, y: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """
         Compute Jacobian of residual vector with respect to model parameters.
 
@@ -138,17 +162,13 @@ class LevenbergMarquardtTrainer:
         n_residuals = e.numel()
         n_params = _num_parameters(parameters)
 
-        J = torch.zeros(
-            (n_residuals, n_params),
-            device=self.device,
-            dtype=self.dtype
-        )
+        J = torch.zeros((n_residuals, n_params), device=self.device, dtype=self.dtype)
 
         for i in range(n_residuals):
             model.zero_grad(set_to_none=True)
             e[i].backward(retain_graph=True)
 
-            grad_parts: List[torch.Tensor] = []
+            grad_parts: list[torch.Tensor] = []
             for parameter in parameters:
                 if parameter.grad is None:
                     grad_parts.append(torch.zeros_like(parameter).reshape(-1))
@@ -164,9 +184,11 @@ class LevenbergMarquardtTrainer:
         """
         Mean squared error from residual vector.
         """
-        return torch.mean(e ** 2)
+        return torch.mean(e**2)
 
-    def fit(self, model: nn.Module, x: torch.Tensor, y: torch.Tensor) -> LMTrainingResult:
+    def fit(
+        self, model: nn.Module, x: torch.Tensor, y: torch.Tensor
+    ) -> LMTrainingResult:
         """
         Fit a model using LM.
         """
@@ -178,12 +200,12 @@ class LevenbergMarquardtTrainer:
             raise ValueError("Model has no trainable parameters.")
 
         mu = self.mu_init
-        loss_history: List[float] = []
-        mu_history: List[float] = []
+        loss_history: list[float] = []
+        mu_history: list[float] = []
 
         best_state_dict = copy.deepcopy(model.state_dict())
         best_loss = float("inf")
-        previous_loss: Optional[float] = None
+        previous_loss: float | None = None
 
         for epoch in range(1, self.max_epochs + 1):
             J, e = self._jacobian(model, x, y)
@@ -202,14 +224,14 @@ class LevenbergMarquardtTrainer:
             grad_norm = torch.norm(g).item()
             if grad_norm < self.tol_grad:
                 if self.verbose:
-                    print(f"[LM] Stopping at epoch {epoch}: gradient norm below tolerance.")
+                    print(
+                        f"[LM] Stopping at epoch {epoch}: gradient norm below tolerance."
+                    )
                 break
 
             flat_params = _flatten_parameters(parameters)
             identity = torch.eye(
-                H_approx.shape[0],
-                device=self.device,
-                dtype=self.dtype
+                H_approx.shape[0], device=self.device, dtype=self.dtype
             )
 
             accepted = False
@@ -224,7 +246,9 @@ class LevenbergMarquardtTrainer:
                     mu *= self.mu_increase
                     if mu > self.mu_max:
                         if self.verbose:
-                            print("[LM] Aborting: mu exceeded mu_max after singular solve.")
+                            print(
+                                "[LM] Aborting: mu exceeded mu_max after singular solve."
+                            )
                         model.load_state_dict(best_state_dict)
                         final_e = self._residual_vector(model, x, y)
                         final_loss = float(self._loss_from_residuals(final_e).item())
@@ -235,14 +259,16 @@ class LevenbergMarquardtTrainer:
                             mu_final=mu,
                             loss_history=loss_history,
                             mu_history=mu_history,
-                            best_state_dict=best_state_dict
+                            best_state_dict=best_state_dict,
                         )
                     continue
 
                 step_norm = torch.norm(delta).item()
                 if step_norm < self.tol_step:
                     if self.verbose:
-                        print(f"[LM] Stopping at epoch {epoch}: step norm below tolerance.")
+                        print(
+                            f"[LM] Stopping at epoch {epoch}: step norm below tolerance."
+                        )
                     model.load_state_dict(best_state_dict)
                     final_e = self._residual_vector(model, x, y)
                     final_loss = float(self._loss_from_residuals(final_e).item())
@@ -253,7 +279,7 @@ class LevenbergMarquardtTrainer:
                         mu_final=mu,
                         loss_history=loss_history,
                         mu_history=mu_history,
-                        best_state_dict=best_state_dict
+                        best_state_dict=best_state_dict,
                     )
 
                 trial_params = flat_params + delta
@@ -275,7 +301,9 @@ class LevenbergMarquardtTrainer:
 
                     if mu > self.mu_max:
                         if self.verbose:
-                            print("[LM] Aborting: mu exceeded mu_max after repeated rejections.")
+                            print(
+                                "[LM] Aborting: mu exceeded mu_max after repeated rejections."
+                            )
                         model.load_state_dict(best_state_dict)
                         final_e = self._residual_vector(model, x, y)
                         final_loss = float(self._loss_from_residuals(final_e).item())
@@ -286,7 +314,7 @@ class LevenbergMarquardtTrainer:
                             mu_final=mu,
                             loss_history=loss_history,
                             mu_history=mu_history,
-                            best_state_dict=best_state_dict
+                            best_state_dict=best_state_dict,
                         )
 
             loss_history.append(loss_value)
@@ -305,7 +333,9 @@ class LevenbergMarquardtTrainer:
                 improvement = abs(previous_loss - loss_value)
                 if improvement < self.tol_loss:
                     if self.verbose:
-                        print(f"[LM] Stopping at epoch {epoch}: loss improvement below tolerance.")
+                        print(
+                            f"[LM] Stopping at epoch {epoch}: loss improvement below tolerance."
+                        )
                     break
 
             previous_loss = loss_value
@@ -321,13 +351,14 @@ class LevenbergMarquardtTrainer:
             mu_final=mu,
             loss_history=loss_history,
             mu_history=mu_history,
-            best_state_dict=best_state_dict
+            best_state_dict=best_state_dict,
         )
 
 
 @dataclass
 class TimeSeriesSplit:
     """Chronological train-validation split for time-series ANN estimation."""
+
     X_train: torch.Tensor
     y_train: torch.Tensor
     X_val: torch.Tensor
@@ -336,7 +367,9 @@ class TimeSeriesSplit:
     val_index: list
 
 
-def make_last_block_validation_split(X: torch.Tensor, y: torch.Tensor, time_index: list, *, val_fraction: float = 0.15) -> TimeSeriesSplit:
+def make_last_block_validation_split(
+    X: torch.Tensor, y: torch.Tensor, time_index: list, *, val_fraction: float = 0.15
+) -> TimeSeriesSplit:
     """
     Split the sample chronologically, reserving the last val_fraction for validation.
 
@@ -360,7 +393,7 @@ def make_last_block_validation_split(X: torch.Tensor, y: torch.Tensor, time_inde
         raise ValueError("val_fraction must satisfy 0 < val_fraction < 1.")
 
     n = X.shape[0]
-    n_val = max(1, int(round(n * val_fraction)))
+    n_val = max(1, round(n * val_fraction))
     n_train = n - n_val
 
     if n_train <= 0:
@@ -379,6 +412,7 @@ def make_last_block_validation_split(X: torch.Tensor, y: torch.Tensor, time_inde
 @dataclass
 class LMValidationTrainingResult:
     """Container for validation-aware LM training results."""
+
     best_train_loss: float
     best_val_loss: float
     final_train_loss: float
@@ -386,10 +420,10 @@ class LMValidationTrainingResult:
     epochs_completed: int
     best_epoch: int
     mu_final: float
-    train_loss_history: List[float]
-    val_loss_history: List[float]
-    mu_history: List[float]
-    best_state_dict: Dict[str, torch.Tensor]
+    train_loss_history: list[float]
+    val_loss_history: list[float]
+    mu_history: list[float]
+    best_state_dict: dict[str, torch.Tensor]
 
 
 class ValidationLevenbergMarquardtTrainer(LevenbergMarquardtTrainer):
@@ -397,8 +431,17 @@ class ValidationLevenbergMarquardtTrainer(LevenbergMarquardtTrainer):
     Validation-aware LM trainer with early stopping on validation MSE.
     """
 
-    def fit_with_validation(self, model: nn.Module, X_train: torch.Tensor, y_train: torch.Tensor, X_val: torch.Tensor, 
-                            y_val: torch.Tensor, *, patience: int = 6, min_delta: float = 0.0,) -> LMValidationTrainingResult:
+    def fit_with_validation(
+        self,
+        model: nn.Module,
+        X_train: torch.Tensor,
+        y_train: torch.Tensor,
+        X_val: torch.Tensor,
+        y_val: torch.Tensor,
+        *,
+        patience: int = 6,
+        min_delta: float = 0.0,
+    ) -> LMValidationTrainingResult:
         """
         Fit a model using LM while monitoring validation loss.
 
@@ -432,9 +475,9 @@ class ValidationLevenbergMarquardtTrainer(LevenbergMarquardtTrainer):
             raise ValueError("Model has no trainable parameters.")
 
         mu = self.mu_init
-        train_loss_history: List[float] = []
-        val_loss_history: List[float] = []
-        mu_history: List[float] = []
+        train_loss_history: list[float] = []
+        val_loss_history: list[float] = []
+        mu_history: list[float] = []
 
         best_state_dict = copy.deepcopy(model.state_dict())
         best_train_loss = float("inf")
@@ -454,7 +497,9 @@ class ValidationLevenbergMarquardtTrainer(LevenbergMarquardtTrainer):
             grad_norm = torch.norm(g).item()
             if grad_norm < self.tol_grad:
                 if self.verbose:
-                    print(f"[LM-VAL] Stopping at epoch {epoch}: gradient norm below tolerance.")
+                    print(
+                        f"[LM-VAL] Stopping at epoch {epoch}: gradient norm below tolerance."
+                    )
                 break
 
             flat_params = _flatten_parameters(parameters)
@@ -476,15 +521,21 @@ class ValidationLevenbergMarquardtTrainer(LevenbergMarquardtTrainer):
                     mu *= self.mu_increase
                     if mu > self.mu_max:
                         if self.verbose:
-                            print("[LM-VAL] Aborting: mu exceeded mu_max after singular solve.")
+                            print(
+                                "[LM-VAL] Aborting: mu exceeded mu_max after singular solve."
+                            )
                         model.load_state_dict(best_state_dict)
 
-                        final_train = float(self._loss_from_residuals(
-                            self._residual_vector(model, X_train, y_train)
-                        ).item())
-                        final_val = float(self._loss_from_residuals(
-                            self._residual_vector(model, X_val, y_val)
-                        ).item())
+                        final_train = float(
+                            self._loss_from_residuals(
+                                self._residual_vector(model, X_train, y_train)
+                            ).item()
+                        )
+                        final_val = float(
+                            self._loss_from_residuals(
+                                self._residual_vector(model, X_val, y_val)
+                            ).item()
+                        )
 
                         return LMValidationTrainingResult(
                             best_train_loss=best_train_loss,
@@ -504,7 +555,9 @@ class ValidationLevenbergMarquardtTrainer(LevenbergMarquardtTrainer):
                 step_norm = torch.norm(delta).item()
                 if step_norm < self.tol_step:
                     if self.verbose:
-                        print(f"[LM-VAL] Stopping at epoch {epoch}: step norm below tolerance.")
+                        print(
+                            f"[LM-VAL] Stopping at epoch {epoch}: step norm below tolerance."
+                        )
                     break
 
                 trial_params = flat_params + delta
@@ -526,15 +579,21 @@ class ValidationLevenbergMarquardtTrainer(LevenbergMarquardtTrainer):
 
                     if mu > self.mu_max:
                         if self.verbose:
-                            print("[LM-VAL] Aborting: mu exceeded mu_max after repeated rejections.")
+                            print(
+                                "[LM-VAL] Aborting: mu exceeded mu_max after repeated rejections."
+                            )
                         model.load_state_dict(best_state_dict)
 
-                        final_train = float(self._loss_from_residuals(
-                            self._residual_vector(model, X_train, y_train)
-                        ).item())
-                        final_val = float(self._loss_from_residuals(
-                            self._residual_vector(model, X_val, y_val)
-                        ).item())
+                        final_train = float(
+                            self._loss_from_residuals(
+                                self._residual_vector(model, X_train, y_train)
+                            ).item()
+                        )
+                        final_val = float(
+                            self._loss_from_residuals(
+                                self._residual_vector(model, X_val, y_val)
+                            ).item()
+                        )
 
                         return LMValidationTrainingResult(
                             best_train_loss=best_train_loss,
@@ -558,8 +617,7 @@ class ValidationLevenbergMarquardtTrainer(LevenbergMarquardtTrainer):
             val_loss_history.append(val_loss_value)
             mu_history.append(mu)
 
-            if train_loss_value < best_train_loss:
-                best_train_loss = train_loss_value
+            best_train_loss = min(best_train_loss, train_loss_value)
 
             if val_loss_value < (best_val_loss - min_delta):
                 best_val_loss = val_loss_value
@@ -589,12 +647,14 @@ class ValidationLevenbergMarquardtTrainer(LevenbergMarquardtTrainer):
 
         model.load_state_dict(best_state_dict)
 
-        final_train_loss = float(self._loss_from_residuals(
-            self._residual_vector(model, X_train, y_train)
-        ).item())
-        final_val_loss = float(self._loss_from_residuals(
-            self._residual_vector(model, X_val, y_val)
-        ).item())
+        final_train_loss = float(
+            self._loss_from_residuals(
+                self._residual_vector(model, X_train, y_train)
+            ).item()
+        )
+        final_val_loss = float(
+            self._loss_from_residuals(self._residual_vector(model, X_val, y_val)).item()
+        )
 
         return LMValidationTrainingResult(
             best_train_loss=best_train_loss,

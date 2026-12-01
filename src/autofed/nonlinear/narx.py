@@ -25,10 +25,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from ._tensor import _to_2d_tensor
 from .initialization import nguyen_widrow_
@@ -48,7 +47,9 @@ class NARXNet(nn.Module):
         input -> hidden(tanh) -> output(linear)
     """
 
-    def __init__(self, input_size: int, hidden_size: int, output_size: int = 1, bias: bool = True) -> None:
+    def __init__(
+        self, input_size: int, hidden_size: int, output_size: int = 1, bias: bool = True
+    ) -> None:
         """
         Args:
             input_size: Number of lagged/exogenous regressors.
@@ -106,6 +107,7 @@ class NARXNet(nn.Module):
 @dataclass
 class NARXDesignMatrices:
     """Container for restricted nonlinear-environment design matrices."""
+
     X_y: torch.Tensor
     y_target: torch.Tensor
     X_pi: torch.Tensor
@@ -113,7 +115,9 @@ class NARXDesignMatrices:
     time_index: list
 
 
-def build_restricted_narx_design_matrices(df, *, dtype: torch.dtype = torch.float64, device: Optional[torch.device] = None) -> NARXDesignMatrices:
+def build_restricted_narx_design_matrices(
+    df, *, dtype: torch.dtype = torch.float64, device: torch.device | None = None
+) -> NARXDesignMatrices:
     """
     Build restricted NARX design matrices using the lag-dropped linear specification.
 

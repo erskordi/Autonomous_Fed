@@ -24,7 +24,14 @@
 
 from __future__ import annotations
 
-__all__ = ["ArtifactError", "AutofedError", "ConfigurationError", "DataError", "ExportError", "SpecificationError"]
+__all__ = [
+    "ArtifactError",
+    "AutofedError",
+    "ConfigurationError",
+    "DataError",
+    "ExportError",
+    "SpecificationError",
+]
 
 
 class AutofedError(Exception):

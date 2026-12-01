@@ -78,10 +78,14 @@ class PolicyRule:
 TR93: Final = PolicyRule("TR93", beta_pi=1.5, beta_y=0.5)
 NPP: Final = PolicyRule("NPP", beta_pi=2.0, beta_y=0.5)
 BA: Final = PolicyRule("BA", beta_pi=1.5, beta_y=1.0)
-REFERENCE_RULES: Final[dict[str, PolicyRule]] = {rule.name: rule for rule in (TR93, NPP, BA)}
+REFERENCE_RULES: Final[dict[str, PolicyRule]] = {
+    rule.name: rule for rule in (TR93, NPP, BA)
+}
 
 
-def prescriptions(frame: pd.DataFrame, rules: Iterable[PolicyRule] | None = None, *, zlb: bool = False) -> pd.DataFrame:
+def prescriptions(
+    frame: pd.DataFrame, rules: Iterable[PolicyRule] | None = None, *, zlb: bool = False
+) -> pd.DataFrame:
     """Static prescriptions of each rule on realised data.
 
     Args:
@@ -99,6 +103,6 @@ def prescriptions(frame: pd.DataFrame, rules: Iterable[PolicyRule] | None = None
     if missing:
         raise KeyError(f"frame lacks columns {missing}")
     out = pd.DataFrame({"Actual": frame["i"]})
-    for rule in (REFERENCE_RULES.values() if rules is None else rules):
+    for rule in REFERENCE_RULES.values() if rules is None else rules:
         out[rule.name] = rule.prescribe(frame["pi"], frame["y"], zlb=zlb)
     return out

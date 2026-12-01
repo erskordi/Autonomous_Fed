@@ -60,7 +60,11 @@ def disk_execution_count(notebook: Path) -> int:
         raise ExportError(f"could not read {notebook} as a notebook: {exc}") from exc
     if not isinstance(document, dict) or "cells" not in document:
         raise ExportError(f"{notebook} has no 'cells' entry; not a notebook document")
-    counts = [cell.get("execution_count") or 0 for cell in document["cells"] if cell.get("cell_type") == "code"]
+    counts = [
+        cell.get("execution_count") or 0
+        for cell in document["cells"]
+        if cell.get("cell_type") == "code"
+    ]
     return max(counts, default=0)
 
 
@@ -73,7 +77,9 @@ def _available_engines() -> list[str]:
     return engines
 
 
-def notebook_to_pdf(notebook: Path, out_dir: Path, *, engine: Engine = "auto", timeout: float = 900.0) -> Path:
+def notebook_to_pdf(
+    notebook: Path, out_dir: Path, *, engine: Engine = "auto", timeout: float = 900.0
+) -> Path:
     """Convert the notebook file on disk to ``<out_dir>/<stem>.pdf``.
 
     ``webpdf`` prints the HTML rendering with headless Chromium (needs ``playwright`` and its
@@ -98,7 +104,9 @@ def notebook_to_pdf(notebook: Path, out_dir: Path, *, engine: Engine = "auto", t
     if not notebook.is_file():
         raise ExportError(f"notebook {notebook} does not exist")
     if importlib.util.find_spec("nbconvert") is None:
-        raise ConfigurationError("nbconvert is not installed; install the extra with `pip install autofed[notebooks]`")
+        raise ConfigurationError(
+            "nbconvert is not installed; install the extra with `pip install autofed[notebooks]`"
+        )
     engines = _available_engines() if engine == "auto" else [engine]
     if not engines:
         raise ConfigurationError(
@@ -110,14 +118,28 @@ def notebook_to_pdf(notebook: Path, out_dir: Path, *, engine: Engine = "auto", t
     target = out_dir / f"{notebook.stem}.pdf"
     failures: list[str] = []
     for name in engines:
-        command = [sys.executable, "-m", "nbconvert", "--to", _NBCONVERT_FORMAT[name], str(notebook),
-                   "--output-dir", str(out_dir), "--output", notebook.stem]
+        command = [
+            sys.executable,
+            "-m",
+            "nbconvert",
+            "--to",
+            _NBCONVERT_FORMAT[name],
+            str(notebook),
+            "--output-dir",
+            str(out_dir),
+            "--output",
+            notebook.stem,
+        ]
         try:
-            done = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+            done = subprocess.run(
+                command, capture_output=True, text=True, timeout=timeout, check=False
+            )
         except subprocess.TimeoutExpired:
             failures.append(f"{name}: timed out after {timeout:.0f} s")
             continue
         if done.returncode == 0 and target.is_file():
             return target
         failures.append(f"{name}: exit {done.returncode}: {done.stderr.strip()[-600:]}")
-    raise ExportError(f"could not convert {notebook.name} to PDF. " + " | ".join(failures))
+    raise ExportError(
+        f"could not convert {notebook.name} to PDF. " + " | ".join(failures)
+    )

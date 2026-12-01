@@ -40,34 +40,79 @@ from ..exceptions import ArtifactError, SpecificationError
 from .ols import EquationFit, breusch_godfrey_lm, durbin_watson, ols
 
 __all__ = [
-    "PARAMETER_TEX", "PAPER_TABLE9", "REGRESSORS_PI", "REGRESSORS_Y", "STATE_NAMES", "RecursiveLinearSpec", "SVARFit",
-    "equation_tex", "fit_linear_svar", "identify_insignificant_lag2_terms", "structural_design",
-    "structural_equations", "table_nine",
+    "PAPER_TABLE9",
+    "PARAMETER_TEX",
+    "REGRESSORS_PI",
+    "REGRESSORS_Y",
+    "STATE_NAMES",
+    "RecursiveLinearSpec",
+    "SVARFit",
+    "equation_tex",
+    "fit_linear_svar",
+    "identify_insignificant_lag2_terms",
+    "structural_design",
+    "structural_equations",
+    "table_nine",
 ]
 
 #: Lag state shared by both equations, in the order used throughout the package.
-STATE_NAMES: Final[tuple[str, ...]] = ("y_lag1", "y_lag2", "pi_lag1", "pi_lag2", "i_lag1", "i_lag2")
+STATE_NAMES: Final[tuple[str, ...]] = (
+    "y_lag1",
+    "y_lag2",
+    "pi_lag1",
+    "pi_lag2",
+    "i_lag1",
+    "i_lag2",
+)
 REGRESSORS_Y: Final[tuple[str, ...]] = ("const", *STATE_NAMES)
 REGRESSORS_PI: Final[tuple[str, ...]] = ("const", "y", *STATE_NAMES)
 _CULTIVARS_LABELS: Final[dict[str, str]] = {
-    "const": "const", "y": "y",
-    "y.L1": "y_lag1", "y.L2": "y_lag2", "pi.L1": "pi_lag1", "pi.L2": "pi_lag2", "i.L1": "i_lag1", "i.L2": "i_lag2",
+    "const": "const",
+    "y": "y",
+    "y.L1": "y_lag1",
+    "y.L2": "y_lag2",
+    "pi.L1": "pi_lag1",
+    "pi.L2": "pi_lag2",
+    "i.L1": "i_lag1",
+    "i.L2": "i_lag2",
 }
 _TERM_TEX: Final[dict[str, str]] = {
-    "const": "", "y": "y_t", "y_lag1": "y_{t-1}", "y_lag2": "y_{t-2}", "pi_lag1": r"\pi_{t-1}",
-    "pi_lag2": r"\pi_{t-2}", "i_lag1": "i_{t-1}", "i_lag2": "i_{t-2}",
+    "const": "",
+    "y": "y_t",
+    "y_lag1": "y_{t-1}",
+    "y_lag2": "y_{t-2}",
+    "pi_lag1": r"\pi_{t-1}",
+    "pi_lag2": r"\pi_{t-2}",
+    "i_lag1": "i_{t-1}",
+    "i_lag2": "i_{t-2}",
 }
 #: Mathtext symbol of each coefficient, per equation, in the paper's notation.
 PARAMETER_TEX: Final[dict[str, dict[str, str]]] = {
-    "y": {"const": r"$C^y$", "y_lag1": r"$a^y_{y,1}$", "y_lag2": r"$a^y_{y,2}$", "pi_lag1": r"$a^y_{\pi,1}$",
-          "pi_lag2": r"$a^y_{\pi,2}$", "i_lag1": r"$a^y_{i,1}$", "i_lag2": r"$a^y_{i,2}$"},
-    "pi": {"const": r"$C^\pi$", "y": r"$a^\pi_{y,0}$", "y_lag1": r"$a^\pi_{y,1}$", "y_lag2": r"$a^\pi_{y,2}$",
-           "pi_lag1": r"$a^\pi_{\pi,1}$", "pi_lag2": r"$a^\pi_{\pi,2}$", "i_lag1": r"$a^\pi_{i,1}$",
-           "i_lag2": r"$a^\pi_{i,2}$"},
+    "y": {
+        "const": r"$C^y$",
+        "y_lag1": r"$a^y_{y,1}$",
+        "y_lag2": r"$a^y_{y,2}$",
+        "pi_lag1": r"$a^y_{\pi,1}$",
+        "pi_lag2": r"$a^y_{\pi,2}$",
+        "i_lag1": r"$a^y_{i,1}$",
+        "i_lag2": r"$a^y_{i,2}$",
+    },
+    "pi": {
+        "const": r"$C^\pi$",
+        "y": r"$a^\pi_{y,0}$",
+        "y_lag1": r"$a^\pi_{y,1}$",
+        "y_lag2": r"$a^\pi_{y,2}$",
+        "pi_lag1": r"$a^\pi_{\pi,1}$",
+        "pi_lag2": r"$a^\pi_{\pi,2}$",
+        "i_lag1": r"$a^\pi_{i,1}$",
+        "i_lag2": r"$a^\pi_{i,2}$",
+    },
 }
 
 
-def structural_design(frame: pd.DataFrame) -> tuple[pd.Series, pd.DataFrame, pd.Series, pd.DataFrame]:
+def structural_design(
+    frame: pd.DataFrame,
+) -> tuple[pd.Series, pd.DataFrame, pd.Series, pd.DataFrame]:
     """Targets and design matrices of the two structural equations on a common index.
 
     The first two rows are dropped so both equations share one effective sample.
@@ -97,9 +142,15 @@ def structural_design(frame: pd.DataFrame) -> tuple[pd.Series, pd.DataFrame, pd.
     return work["y"], X_y, work["pi"], X_pi
 
 
-def identify_insignificant_lag2_terms(fit: EquationFit, *, alpha: float = 0.10, suffix: str = "_lag2") -> list[str]:
+def identify_insignificant_lag2_terms(
+    fit: EquationFit, *, alpha: float = 0.10, suffix: str = "_lag2"
+) -> list[str]:
     """Lag-2 regressors of ``fit`` whose p-value exceeds ``alpha``."""
-    return [k for k in fit.params.index if k.endswith(suffix) and float(fit.pvalues[k]) > alpha]
+    return [
+        k
+        for k in fit.params.index
+        if k.endswith(suffix) and float(fit.pvalues[k]) > alpha
+    ]
 
 
 @dataclass(frozen=True)
@@ -135,7 +186,9 @@ class RecursiveLinearSpec:
             given = dict(getattr(self, attr))
             unknown = sorted(set(given) - set(names))
             if unknown:
-                raise SpecificationError(f"{attr} has unknown regressors {unknown}; expected a subset of {list(names)}")
+                raise SpecificationError(
+                    f"{attr} has unknown regressors {unknown}; expected a subset of {list(names)}"
+                )
             full = {name: float(given.get(name, 0.0)) for name in names}
             if not all(math.isfinite(v) for v in full.values()):
                 raise SpecificationError(f"{attr} has non-finite coefficients")
@@ -143,25 +196,40 @@ class RecursiveLinearSpec:
         for attr in ("sigma_y", "sigma_pi"):
             value = float(getattr(self, attr))
             if not (math.isfinite(value) and value >= 0.0):
-                raise SpecificationError(f"{attr} must be finite and non-negative, got {value!r}")
+                raise SpecificationError(
+                    f"{attr} must be finite and non-negative, got {value!r}"
+                )
             object.__setattr__(self, attr, value)
 
     def series(self, equation: str) -> pd.Series:
         """Coefficients of ``"y"`` or ``"pi"`` as a Series in canonical order."""
         if equation not in ("y", "pi"):
             raise KeyError(f"equation must be 'y' or 'pi', got {equation!r}")
-        return pd.Series(self.coef_y if equation == "y" else self.coef_pi, dtype=float, name=equation)
+        return pd.Series(
+            self.coef_y if equation == "y" else self.coef_pi, dtype=float, name=equation
+        )
 
     def predict(self, frame: pd.DataFrame) -> pd.DataFrame:
         """One-step fitted ``y_hat`` and ``pi_hat`` on realised data (inflation conditional on realised ``y``)."""
         _, X_y, _, X_pi = structural_design(frame)
-        return pd.DataFrame({"y_hat": X_y.to_numpy() @ self.series("y").to_numpy(),
-                             "pi_hat": X_pi.to_numpy() @ self.series("pi").to_numpy()}, index=X_y.index)
+        return pd.DataFrame(
+            {
+                "y_hat": X_y.to_numpy() @ self.series("y").to_numpy(),
+                "pi_hat": X_pi.to_numpy() @ self.series("pi").to_numpy(),
+            },
+            index=X_y.index,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serialisable representation."""
-        return {"label": self.label, "coef_y": dict(self.coef_y), "coef_pi": dict(self.coef_pi),
-                "sigma_y": self.sigma_y, "sigma_pi": self.sigma_pi, "meta": dict(self.meta)}
+        return {
+            "label": self.label,
+            "coef_y": dict(self.coef_y),
+            "coef_pi": dict(self.coef_pi),
+            "sigma_y": self.sigma_y,
+            "sigma_pi": self.sigma_pi,
+            "meta": dict(self.meta),
+        }
 
     def save(self, path: str | os.PathLike[str]) -> Path:
         """Write the specification to a JSON file and return its path."""
@@ -179,23 +247,50 @@ class RecursiveLinearSpec:
         """
         source = Path(path)
         if not source.is_file():
-            raise ArtifactError(f"{source} not found; run the notebook that estimates this economy first")
+            raise ArtifactError(
+                f"{source} not found; run the notebook that estimates this economy first"
+            )
         try:
             raw = json.loads(source.read_text(encoding="utf-8"))
-            return cls(raw["label"], raw["coef_y"], raw["coef_pi"], raw["sigma_y"], raw["sigma_pi"], raw.get("meta", {}))
+            return cls(
+                raw["label"],
+                raw["coef_y"],
+                raw["coef_pi"],
+                raw["sigma_y"],
+                raw["sigma_pi"],
+                raw.get("meta", {}),
+            )
         except (KeyError, TypeError, json.JSONDecodeError) as exc:
-            raise ArtifactError(f"{source} is not a valid economy specification: {exc}") from exc
+            raise ArtifactError(
+                f"{source} is not a valid economy specification: {exc}"
+            ) from exc
 
 
 #: Restricted SVAR estimates published in Hinterlang & Tänzer (2021, Table 9).
 PAPER_TABLE9: Final = RecursiveLinearSpec(
     label="H&T (2021) Table 9",
-    coef_y={"const": 0.3834, "y_lag1": 0.9084, "pi_lag1": -0.1437, "i_lag1": 0.2726, "i_lag2": -0.2896},
-    coef_pi={"const": 0.1035, "y": -0.0655, "y_lag1": 0.1970, "y_lag2": -0.1121, "pi_lag1": 1.2970,
-             "pi_lag2": -0.3116, "i_lag1": -0.0122},
+    coef_y={
+        "const": 0.3834,
+        "y_lag1": 0.9084,
+        "pi_lag1": -0.1437,
+        "i_lag1": 0.2726,
+        "i_lag2": -0.2896,
+    },
+    coef_pi={
+        "const": 0.1035,
+        "y": -0.0655,
+        "y_lag1": 0.1970,
+        "y_lag2": -0.1121,
+        "pi_lag1": 1.2970,
+        "pi_lag2": -0.3116,
+        "i_lag1": -0.0122,
+    },
     sigma_y=math.sqrt(0.2136),
     sigma_pi=math.sqrt(0.0330),
-    meta={"sample": "1987Q3-2007Q2", "source": "Deutsche Bundesbank Discussion Paper 51/2021, Table 9"},
+    meta={
+        "sample": "1987Q3-2007Q2",
+        "source": "Deutsche Bundesbank Discussion Paper 51/2021, Table 9",
+    },
 )
 
 
@@ -222,7 +317,11 @@ class SVARFit:
     def _pair(self, equation: str) -> tuple[EquationFit, EquationFit]:
         if equation not in ("y", "pi"):
             raise KeyError(f"equation must be 'y' or 'pi', got {equation!r}")
-        return (self.full_y, self.mod_y) if equation == "y" else (self.full_pi, self.mod_pi)
+        return (
+            (self.full_y, self.mod_y)
+            if equation == "y"
+            else (self.full_pi, self.mod_pi)
+        )
 
     def coef(self, equation: str) -> pd.Series:
         """Restricted coefficients on the full regressor set: dropped terms appear as ``0.0``."""
@@ -234,11 +333,22 @@ class SVARFit:
         full, mod = self._pair(equation)
         return mod.pvalues.reindex(full.params.index).fillna(full.pvalues)
 
-    def to_spec(self, label: str = "Restricted SVAR(2)", **meta: Any) -> RecursiveLinearSpec:
+    def to_spec(
+        self, label: str = "Restricted SVAR(2)", **meta: Any
+    ) -> RecursiveLinearSpec:
         """Portable specification of the restricted system, with ``sqrt(SSR / (n - k))`` shock scales."""
-        return RecursiveLinearSpec(label, self.coef("y").to_dict(), self.coef("pi").to_dict(),
-                                   self.mod_y.sigma, self.mod_pi.sigma,
-                                   {"zeroed_y": list(self.zeroed_y), "zeroed_pi": list(self.zeroed_pi), **meta})
+        return RecursiveLinearSpec(
+            label,
+            {str(name): float(value) for name, value in self.coef("y").items()},
+            {str(name): float(value) for name, value in self.coef("pi").items()},
+            self.mod_y.sigma,
+            self.mod_pi.sigma,
+            {
+                "zeroed_y": list(self.zeroed_y),
+                "zeroed_pi": list(self.zeroed_pi),
+                **meta,
+            },
+        )
 
 
 def fit_linear_svar(frame: pd.DataFrame, *, alpha_drop: float = 0.10) -> SVARFit:
@@ -262,9 +372,14 @@ def fit_linear_svar(frame: pd.DataFrame, *, alpha_drop: float = 0.10) -> SVARFit
     drop_y = identify_insignificant_lag2_terms(full_y, alpha=alpha_drop)
     full_pi = ols(pi_t, X_pi, name="pi")
     drop_pi = identify_insignificant_lag2_terms(full_pi, alpha=alpha_drop)
-    return SVARFit(full_y=full_y, full_pi=full_pi, mod_y=ols(y_t, X_y.drop(columns=drop_y), name="y"),
-                   mod_pi=ols(pi_t, X_pi.drop(columns=drop_pi), name="pi"),
-                   zeroed_y=tuple(drop_y), zeroed_pi=tuple(drop_pi))
+    return SVARFit(
+        full_y=full_y,
+        full_pi=full_pi,
+        mod_y=ols(y_t, X_y.drop(columns=drop_y), name="y"),
+        mod_pi=ols(pi_t, X_pi.drop(columns=drop_pi), name="pi"),
+        zeroed_y=tuple(drop_y),
+        zeroed_pi=tuple(drop_pi),
+    )
 
 
 def structural_equations(var: Any, svar: Any) -> dict[str, dict[str, float]]:
@@ -282,8 +397,10 @@ def structural_equations(var: Any, svar: Any) -> dict[str, dict[str, float]]:
     a_y0 = float(impact[1, 0] / impact[0, 0])
     struct_pi = {"const": red_pi["const"] - a_y0 * red_y["const"], "y": a_y0}
     struct_pi.update({k: red_pi[k] - a_y0 * red_y[k] for k in red_pi if k != "const"})
-    return {"y": {_CULTIVARS_LABELS[k]: float(v) for k, v in red_y.items()},
-            "pi": {_CULTIVARS_LABELS[k]: float(v) for k, v in struct_pi.items()}}
+    return {
+        "y": {_CULTIVARS_LABELS[k]: float(v) for k, v in red_y.items()},
+        "pi": {_CULTIVARS_LABELS[k]: float(v) for k, v in struct_pi.items()},
+    }
 
 
 def equation_tex(lhs: str, coef: pd.Series | Mapping[str, float]) -> str:
@@ -297,7 +414,9 @@ def equation_tex(lhs: str, coef: pd.Series | Mapping[str, float]) -> str:
     return f"$${lhs} = {body}$$"
 
 
-def table_nine(fit: SVARFit, reference: RecursiveLinearSpec | None = PAPER_TABLE9) -> pd.DataFrame:
+def table_nine(
+    fit: SVARFit, reference: RecursiveLinearSpec | None = PAPER_TABLE9
+) -> pd.DataFrame:
     """Restricted estimates, p-values and residual diagnostics in the layout of the paper's Table 9.
 
     Args:
@@ -323,15 +442,35 @@ def table_nine(fit: SVARFit, reference: RecursiveLinearSpec | None = PAPER_TABLE
             rows[(title, PARAMETER_TEX[equation][name])] = {
                 "Estimate": float(model.params[name]) if kept else float("nan"),
                 "p-value": float(model.pvalues[name]) if kept else float("nan"),
-                "H&T (2021)": float(published[name]) if in_paper and published is not None else float("nan"),
+                "H&T (2021)": float(published[name])
+                if in_paper and published is not None
+                else float("nan"),
             }
         lm, lm_p = breusch_godfrey_lm(model, 1)
         nan = float("nan")
-        rows[(title, r"$\bar{R}^2$")] = {"Estimate": model.rsquared_adj, "p-value": nan, "H&T (2021)": nan}
-        rows[(title, "MSE")] = {"Estimate": model.ssr / model.nobs, "p-value": nan, "H&T (2021)": nan}
-        rows[(title, sigma_tex)] = {"Estimate": model.mse_resid, "p-value": nan, "H&T (2021)": nan}
-        rows[(title, "DW")] = {"Estimate": durbin_watson(model.resid), "p-value": nan, "H&T (2021)": nan}
+        rows[(title, r"$\bar{R}^2$")] = {
+            "Estimate": model.rsquared_adj,
+            "p-value": nan,
+            "H&T (2021)": nan,
+        }
+        rows[(title, "MSE")] = {
+            "Estimate": model.ssr / model.nobs,
+            "p-value": nan,
+            "H&T (2021)": nan,
+        }
+        rows[(title, sigma_tex)] = {
+            "Estimate": model.mse_resid,
+            "p-value": nan,
+            "H&T (2021)": nan,
+        }
+        rows[(title, "DW")] = {
+            "Estimate": durbin_watson(model.resid),
+            "p-value": nan,
+            "H&T (2021)": nan,
+        }
         rows[(title, "LM(1)")] = {"Estimate": lm, "p-value": lm_p, "H&T (2021)": nan}
     table = pd.DataFrame.from_dict(rows, orient="index")
-    table.index = pd.MultiIndex.from_tuples(table.index, names=["Equation", "Parameter"])
+    table.index = pd.MultiIndex.from_tuples(
+        table.index, names=["Equation", "Parameter"]
+    )
     return table if reference is not None else table.drop(columns="H&T (2021)")

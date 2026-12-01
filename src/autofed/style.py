@@ -56,7 +56,15 @@ SERIES_COLORS: Final[dict[str, str]] = {
     "NSSM": COLORS["grey"],
 }
 
-_CYCLE: Final[tuple[str, ...]] = ("blue", "vermillion", "green", "purple", "orange", "sky", "grey")
+_CYCLE: Final[tuple[str, ...]] = (
+    "blue",
+    "vermillion",
+    "green",
+    "purple",
+    "orange",
+    "sky",
+    "grey",
+)
 
 
 def apply() -> None:

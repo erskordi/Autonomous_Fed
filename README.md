@@ -9,53 +9,51 @@ This checklist contains the necessary steps to complete prior to artifact publis
 ## Tasks
 
 - [ ] Linear environment notebook
-    - [x] Initial draft
-    - [x] Functional code blocks
-    - [x] Figures
-    - [x] Textual augmentation
-        - [x] Citations
-    - [x] Bibliography
-    - [ ] Code linting
-    - [ ] Code Annotations
-    - [ ] Final Draft
+  - [x] Initial draft
+  - [x] Functional code blocks
+  - [x] Figures
+  - [x] Textual augmentation
+    - [x] Citations
+  - [x] Bibliography
+  - [ ] Code linting
+  - [ ] Code Annotations
+  - [ ] Final Draft
 - [ ] Nonlinear environment notebook
-    - [x] Initial draft
-    - [x] Functional code blocks
-    - [x] Figures
-    - [x] Textual augmentation
-        - [x] Citations
-    - [x] Bibliography
-    - [ ] Code linting
-    - [ ] Code Annotations
-    - [ ] Final Draft
+  - [x] Initial draft
+  - [x] Functional code blocks
+  - [x] Figures
+  - [x] Textual augmentation
+    - [x] Citations
+  - [x] Bibliography
+  - [ ] Code linting
+  - [ ] Code Annotations
+  - [ ] Final Draft
 - [ ] Reinforcment learning notebook
-    - [ ] Initial draft
-    - [ ] Functional code blocks
-    - [ ] Figures
-    - [ ] Textual augmentation
-    - [ ] Bibliography
-    - [ ] Code linting
-    - [ ] Code Annotations
-    - [ ] Final Draft
+  - [ ] Initial draft
+  - [ ] Functional code blocks
+  - [ ] Figures
+  - [ ] Textual augmentation
+  - [ ] Bibliography
+  - [ ] Code linting
+  - [ ] Code Annotations
+  - [ ] Final Draft
 - [ ] Source package for repro
-    - [ ] Module structure
-    - [ ] Code objects
-    - [ ] Static type annotations
-    - [ ] Docstrings
-    - [ ] Tests
-        - [ ] Full coverage
-        - [ ] No failures
-    - [ ] Documentation
-        - [ ] Sphinx docs
+  - [ ] Module structure
+  - [ ] Code objects
+  - [ ] Static type annotations
+  - [ ] Docstrings
+  - [ ] Tests
+    - [ ] Full coverage
+    - [ ] No failures
+  - [ ] Documentation
+    - [ ] Sphinx docs
 - [ ] License
 - [ ] Precommit
 - [ ] Basic root markdown
 - [ ] Final Paper
-    - Bibtex
+  - Bibtex
 - [x] CFF file
 - [ ] CI/Workflows
 - [ ] .github repo enhancements
 - [ ] Final structure
 - [ ] DOI minting
-
-

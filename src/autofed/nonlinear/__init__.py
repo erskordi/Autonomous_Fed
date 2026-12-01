@@ -38,15 +38,36 @@ from .lm import (
     make_last_block_validation_split,
 )
 from .narx import NARXDesignMatrices, NARXNet, build_restricted_narx_design_matrices
-from .nssm import FullNSSMInputs, TwoBlockNSSM, build_full_nssm_inputs, run_two_block_nssm_sequence
+from .nssm import (
+    FullNSSMInputs,
+    TwoBlockNSSM,
+    build_full_nssm_inputs,
+    run_two_block_nssm_sequence,
+)
 from .scaling import MapMinMaxScaler
 from .search import HiddenSearchSummary, HiddenSearchTrialResult, run_hidden_unit_search
 
 __all__ = [
-    "FullNSSMInputs", "HiddenSearchSummary", "HiddenSearchTrialResult", "LMTrainingResult",
-    "LMValidationTrainingResult", "LevenbergMarquardtTrainer", "MapMinMaxScaler", "NARXDesignMatrices",
-    "NARXEconomy", "NARXNet", "NSSMEconomy", "NSSMTrainingResult", "TimeSeriesSplit", "TwoBlockNSSM",
-    "ValidationLevenbergMarquardtTrainer", "build_full_nssm_inputs", "build_restricted_narx_design_matrices",
-    "make_last_block_validation_split", "nguyen_widrow_", "run_hidden_unit_search",
-    "run_two_block_nssm_sequence", "train_nssm",
+    "FullNSSMInputs",
+    "HiddenSearchSummary",
+    "HiddenSearchTrialResult",
+    "LMTrainingResult",
+    "LMValidationTrainingResult",
+    "LevenbergMarquardtTrainer",
+    "MapMinMaxScaler",
+    "NARXDesignMatrices",
+    "NARXEconomy",
+    "NARXNet",
+    "NSSMEconomy",
+    "NSSMTrainingResult",
+    "TimeSeriesSplit",
+    "TwoBlockNSSM",
+    "ValidationLevenbergMarquardtTrainer",
+    "build_full_nssm_inputs",
+    "build_restricted_narx_design_matrices",
+    "make_last_block_validation_split",
+    "nguyen_widrow_",
+    "run_hidden_unit_search",
+    "run_two_block_nssm_sequence",
+    "train_nssm",
 ]

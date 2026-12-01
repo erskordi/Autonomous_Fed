@@ -25,15 +25,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
 
 import pandas as pd
 import torch
-import torch.nn as nn
+from torch import nn
 
 from ._tensor import _to_2d_tensor
 
-__all__ = ["FullNSSMInputs", "TwoBlockNSSM", "build_full_nssm_inputs", "run_two_block_nssm_sequence"]
+__all__ = [
+    "FullNSSMInputs",
+    "TwoBlockNSSM",
+    "build_full_nssm_inputs",
+    "run_two_block_nssm_sequence",
+]
 
 
 class TwoBlockNSSM(nn.Module):
@@ -49,7 +53,9 @@ class TwoBlockNSSM(nn.Module):
         input_dim_pi: Number of inflation regressors.
     """
 
-    def __init__(self, state_dim_y: int, state_dim_pi: int, input_dim_y: int, input_dim_pi: int):
+    def __init__(
+        self, state_dim_y: int, state_dim_pi: int, input_dim_y: int, input_dim_pi: int
+    ):
         super().__init__()
 
         self.W_h_y = nn.Linear(state_dim_y, state_dim_y)
@@ -73,7 +79,13 @@ class TwoBlockNSSM(nn.Module):
         nn.init.xavier_uniform_(self.W_o_y.weight)
         nn.init.xavier_uniform_(self.W_o_pi.weight)
 
-    def forward(self, h_y: torch.Tensor, h_pi: torch.Tensor, x_y: torch.Tensor, x_pi: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    def forward(
+        self,
+        h_y: torch.Tensor,
+        h_pi: torch.Tensor,
+        x_y: torch.Tensor,
+        x_pi: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         h_y = self.activation(self.W_h_y(h_y) + self.W_x_y(x_y))
         y_t = self.W_o_y(h_y)
 
@@ -83,7 +95,13 @@ class TwoBlockNSSM(nn.Module):
         return h_y, h_pi, y_t, pi_t
 
 
-def run_two_block_nssm_sequence(model: TwoBlockNSSM, X_y: torch.Tensor, X_pi: torch.Tensor, h0_y: torch.Tensor, h0_pi: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+def run_two_block_nssm_sequence(
+    model: TwoBlockNSSM,
+    X_y: torch.Tensor,
+    X_pi: torch.Tensor,
+    h0_y: torch.Tensor,
+    h0_pi: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """
     Roll the two-block NSSM forward over the full sample.
 
@@ -109,14 +127,14 @@ def run_two_block_nssm_sequence(model: TwoBlockNSSM, X_y: torch.Tensor, X_pi: to
     if X_y.shape[0] != X_pi.shape[0]:
         raise ValueError("X_y and X_pi must have the same number of rows.")
 
-    y_preds: List[torch.Tensor] = []
-    pi_preds: List[torch.Tensor] = []
-    states_y: List[torch.Tensor] = []
-    states_pi: List[torch.Tensor] = []
+    y_preds: list[torch.Tensor] = []
+    pi_preds: list[torch.Tensor] = []
+    states_y: list[torch.Tensor] = []
+    states_pi: list[torch.Tensor] = []
 
     for t in range(X_y.shape[0]):
-        x_y_t = X_y[t:t + 1]
-        x_pi_t = X_pi[t:t + 1]
+        x_y_t = X_y[t : t + 1]
+        x_pi_t = X_pi[t : t + 1]
 
         h_y, h_pi, y_t, pi_t = model(
             h_y,
@@ -141,6 +159,7 @@ def run_two_block_nssm_sequence(model: TwoBlockNSSM, X_y: torch.Tensor, X_pi: to
 @dataclass
 class FullNSSMInputs:
     """Container for full-regressor NSSM inputs."""
+
     X_y: torch.Tensor
     y_target: torch.Tensor
     X_pi: torch.Tensor
@@ -148,7 +167,12 @@ class FullNSSMInputs:
     time_index: list
 
 
-def build_full_nssm_inputs(df: pd.DataFrame, *, dtype: torch.dtype = torch.float64, device: Optional[torch.device] = None) -> FullNSSMInputs:
+def build_full_nssm_inputs(
+    df: pd.DataFrame,
+    *,
+    dtype: torch.dtype = torch.float64,
+    device: torch.device | None = None,
+) -> FullNSSMInputs:
     """
     Build full-information NSSM input sequences.
 

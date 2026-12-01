@@ -35,8 +35,18 @@ from matplotlib.figure import Figure
 
 from .style import COLORS, SERIES_COLORS
 
-__all__ = ["VARIABLE_LABELS", "actual_vs_fit", "irf_grid", "policy_paths", "policy_surface_grid",
-           "shade_window", "squared_errors", "surface", "timestamps", "training_curves"]
+__all__ = [
+    "VARIABLE_LABELS",
+    "actual_vs_fit",
+    "irf_grid",
+    "policy_paths",
+    "policy_surface_grid",
+    "shade_window",
+    "squared_errors",
+    "surface",
+    "timestamps",
+    "training_curves",
+]
 
 #: Axis labels of the model variables, with units.
 VARIABLE_LABELS: Final[dict[str, str]] = {
@@ -50,18 +60,29 @@ _LINESTYLES: Final[tuple[str, ...]] = ("--", ":", "-.", (0, (5, 1)))  # type: ig
 
 def timestamps(index: pd.Index) -> pd.DatetimeIndex:
     """Quarter-start timestamps of a quarterly ``PeriodIndex`` (or the index itself if already dates)."""
-    return index.to_timestamp() if isinstance(index, pd.PeriodIndex) else pd.DatetimeIndex(index)
+    return (
+        index.to_timestamp()
+        if isinstance(index, pd.PeriodIndex)
+        else pd.DatetimeIndex(index)
+    )
 
 
 def shade_window(ax: Axes, start: str, end: str, *, label: str | None = None) -> None:
     """Shade the quarters ``start`` to ``end`` (inclusive) in light grey."""
     lo = pd.Period(start, "Q").to_timestamp(how="start")
     hi = pd.Period(end, "Q").to_timestamp(how="end")
-    ax.axvspan(lo, hi, color=COLORS["grey"], alpha=0.12, lw=0, label=label)
+    # Matplotlib converts the timestamps through the axis units; its stubs only admit float.
+    ax.axvspan(lo, hi, color=COLORS["grey"], alpha=0.12, lw=0, label=label)  # type: ignore[arg-type]
 
 
-def actual_vs_fit(frame: pd.DataFrame, column: str, fits: Mapping[str, str], *,
-                  bands: tuple[str, str] | None = None, band_label: str = "90% posterior band") -> Figure:
+def actual_vs_fit(
+    frame: pd.DataFrame,
+    column: str,
+    fits: Mapping[str, str],
+    *,
+    bands: tuple[str, str] | None = None,
+    band_label: str = "90% posterior band",
+) -> Figure:
     """Realised series against one or more fitted columns.
 
     Args:
@@ -81,12 +102,26 @@ def actual_vs_fit(frame: pd.DataFrame, column: str, fits: Mapping[str, str], *,
     x = timestamps(frame.index)
     fig, ax = plt.subplots()
     if bands is not None:
-        ax.fill_between(x, frame[bands[0]], frame[bands[1]], color=COLORS["blue"], alpha=0.15, lw=0, label=band_label)
+        ax.fill_between(
+            x,
+            frame[bands[0]],
+            frame[bands[1]],
+            color=COLORS["blue"],
+            alpha=0.15,
+            lw=0,
+            label=band_label,
+        )
     ax.plot(x, frame[column], color=COLORS["black"], lw=1.6, label="Actual")
     palette = [COLORS["blue"], COLORS["vermillion"], COLORS["green"], COLORS["purple"]]
     for k, (label, fit_col) in enumerate(fits.items()):
-        ax.plot(x, frame[fit_col], ls=_LINESTYLES[k % len(_LINESTYLES)], color=palette[k % len(palette)],
-                lw=1.5 if k == 0 else 1.2, label=label)
+        ax.plot(
+            x,
+            frame[fit_col],
+            ls=_LINESTYLES[k % len(_LINESTYLES)],
+            color=palette[k % len(palette)],
+            lw=1.5 if k == 0 else 1.2,
+            label=label,
+        )
     ax.axhline(0.0 if column == "y" else 2.0, color=COLORS["grey"], lw=0.6)
     ax.set_xlabel("Quarter")
     ax.set_ylabel(VARIABLE_LABELS.get(column, column))
@@ -94,14 +129,26 @@ def actual_vs_fit(frame: pd.DataFrame, column: str, fits: Mapping[str, str], *,
     return fig
 
 
-def squared_errors(series: Mapping[str, pd.Series], *, colors: Sequence[str] | None = None) -> Figure:
+def squared_errors(
+    series: Mapping[str, pd.Series], *, colors: Sequence[str] | None = None
+) -> Figure:
     """Squared one-step errors over time, one line per model (the layout of the paper's Figures 4-5)."""
     if not series:
         raise ValueError("at least one error series is required")
     fig, ax = plt.subplots()
-    palette = list(colors) if colors is not None else [COLORS["vermillion"], COLORS["blue"], COLORS["green"]]
+    palette = (
+        list(colors)
+        if colors is not None
+        else [COLORS["vermillion"], COLORS["blue"], COLORS["green"]]
+    )
     for k, (label, values) in enumerate(series.items()):
-        ax.plot(timestamps(values.index), values, color=palette[k % len(palette)], lw=1.4, label=label)
+        ax.plot(
+            timestamps(values.index),
+            values,
+            color=palette[k % len(palette)],
+            lw=1.4,
+            label=label,
+        )
     ax.set_ylim(bottom=0.0)
     ax.set_xlabel("Quarter")
     ax.set_ylabel("Squared error (percentage points squared)")
@@ -109,7 +156,12 @@ def squared_errors(series: Mapping[str, pd.Series], *, colors: Sequence[str] | N
     return fig
 
 
-def irf_grid(responses: np.ndarray, names: Sequence[str], *, labels: Mapping[str, str] | None = None) -> Figure:
+def irf_grid(
+    responses: np.ndarray,
+    names: Sequence[str],
+    *,
+    labels: Mapping[str, str] | None = None,
+) -> Figure:
     """Grid of impulse responses: rows are responding variables, columns are shocks.
 
     Args:
@@ -122,7 +174,9 @@ def irf_grid(responses: np.ndarray, names: Sequence[str], *, labels: Mapping[str
     """
     k = len(names)
     if responses.ndim != 3 or responses.shape[1:] != (k, k):
-        raise ValueError(f"responses must have shape (h, {k}, {k}), got {responses.shape}")
+        raise ValueError(
+            f"responses must have shape (h, {k}, {k}), got {responses.shape}"
+        )
     shown = dict(labels or {n: n for n in names})
     horizon = np.arange(responses.shape[0])
     fig, axes = plt.subplots(k, k, figsize=(10.5, 7.2), sharex=True)
@@ -139,8 +193,13 @@ def irf_grid(responses: np.ndarray, names: Sequence[str], *, labels: Mapping[str
     return fig
 
 
-def policy_paths(paths: Mapping[str, pd.DataFrame], *, pi_star: float = 2.0,
-                 shade: tuple[str, str] | None = None, relative_time: bool = False) -> Figure:
+def policy_paths(
+    paths: Mapping[str, pd.DataFrame],
+    *,
+    pi_star: float = 2.0,
+    shade: tuple[str, str] | None = None,
+    relative_time: bool = False,
+) -> Figure:
     """Three stacked panels (policy rate, inflation, output gap), one line per policy.
 
     Args:
@@ -154,7 +213,9 @@ def policy_paths(paths: Mapping[str, pd.DataFrame], *, pi_star: float = 2.0,
     if not paths:
         raise ValueError("at least one path is required")
     # Three panels and a thin fourth row that holds the legend, so no line, caption or note is covered.
-    fig, all_axes = plt.subplots(4, 1, figsize=(10.5, 8.8), gridspec_kw={"height_ratios": [1.0, 1.0, 1.0, 0.14]})
+    fig, all_axes = plt.subplots(
+        4, 1, figsize=(10.5, 8.8), gridspec_kw={"height_ratios": [1.0, 1.0, 1.0, 0.14]}
+    )
     axes, legend_ax = all_axes[:3], all_axes[3]
     for ax in axes[1:]:
         ax.sharex(axes[0])
@@ -168,24 +229,56 @@ def policy_paths(paths: Mapping[str, pd.DataFrame], *, pi_star: float = 2.0,
         for name, path in paths.items():
             known = name in SERIES_COLORS
             if known:
-                color, style = SERIES_COLORS[name], "-" if name == "Actual" or len(paths) <= 4 else "--"
-            else:                                   # learned policies: colours and dashes the fixed series do not use
+                color, style = (
+                    SERIES_COLORS[name],
+                    "-" if name == "Actual" or len(paths) <= 4 else "--",
+                )
+            else:  # learned policies: colours and dashes the fixed series do not use
                 color = COLORS[_EXTRA_COLORS[extra % len(_EXTRA_COLORS)]]
-                style = _LINESTYLES[(extra // len(_EXTRA_COLORS)) % len(_LINESTYLES)] if extra >= len(_EXTRA_COLORS) else "-"
+                style = (
+                    _LINESTYLES[(extra // len(_EXTRA_COLORS)) % len(_LINESTYLES)]
+                    if extra >= len(_EXTRA_COLORS)
+                    else "-"
+                )
                 extra += 1
             x = np.arange(len(path)) if relative_time else timestamps(path.index)
-            ax.plot(x, path[column], color=color, ls=style,
-                    lw=1.8 if name == "Actual" else 1.1 if known else 1.5, zorder=3 if name == "Actual" else 2, label=name)
+            ax.plot(
+                x,
+                path[column],
+                color=color,
+                ls=style,
+                lw=1.8 if name == "Actual" else 1.1 if known else 1.5,
+                zorder=3 if name == "Actual" else 2,
+                label=name,
+            )
         ax.set_ylabel(VARIABLE_LABELS[column])
-    axes[-1].set_xlabel("Quarters since the start of the path" if relative_time else "Quarter")
+    axes[-1].set_xlabel(
+        "Quarters since the start of the path" if relative_time else "Quarter"
+    )
     handles, labels = axes[0].get_legend_handles_labels()
     legend_ax.axis("off")
-    legend_ax.legend(handles, labels, loc="center", ncol=min(len(paths), 4), frameon=False, borderaxespad=0.0)
+    legend_ax.legend(
+        handles,
+        labels,
+        loc="center",
+        ncol=min(len(paths), 4),
+        frameon=False,
+        borderaxespad=0.0,
+    )
     return fig
 
 
-def surface(X: np.ndarray, Y: np.ndarray, Z: np.ndarray, *, xlabel: str, ylabel: str, zlabel: str,
-            elev: float = 24.0, azim: float = -58.0) -> Figure:
+def surface(
+    X: np.ndarray,
+    Y: np.ndarray,
+    Z: np.ndarray,
+    *,
+    xlabel: str,
+    ylabel: str,
+    zlabel: str,
+    elev: float = 24.0,
+    azim: float = -58.0,
+) -> Figure:
     """Three-dimensional response surface on a rectangular grid.
 
     Args:
@@ -202,10 +295,14 @@ def surface(X: np.ndarray, Y: np.ndarray, Z: np.ndarray, *, xlabel: str, ylabel:
         ValueError: If the three grids do not share one two-dimensional shape.
     """
     if not (X.ndim == 2 and X.shape == Y.shape == Z.shape):
-        raise ValueError(f"X, Y and Z must share one 2-D shape, got {X.shape}, {Y.shape}, {Z.shape}")
+        raise ValueError(
+            f"X, Y and Z must share one 2-D shape, got {X.shape}, {Y.shape}, {Z.shape}"
+        )
     fig = plt.figure(figsize=(8.6, 6.2))
     ax = fig.add_subplot(111, projection="3d")
-    ax.plot_surface(X, Y, Z, cmap="viridis", edgecolor="black", linewidth=0.35, alpha=0.95)
+    ax.plot_surface(
+        X, Y, Z, cmap="viridis", edgecolor="black", linewidth=0.35, alpha=0.95
+    )
     ax.view_init(elev=elev, azim=azim)
     ax.set_xlabel(xlabel, labelpad=8)
     ax.set_ylabel(ylabel, labelpad=8)
@@ -213,8 +310,14 @@ def surface(X: np.ndarray, Y: np.ndarray, Z: np.ndarray, *, xlabel: str, ylabel:
     return fig
 
 
-def policy_surface_grid(panels: Mapping[str, tuple[np.ndarray, np.ndarray, np.ndarray]], *, rate_max: float,
-                        pi_star: float = 2.0, ncols: int = 2, style: str = "contour") -> Figure:
+def policy_surface_grid(
+    panels: Mapping[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
+    *,
+    rate_max: float,
+    pi_star: float = 2.0,
+    ncols: int = 2,
+    style: str = "contour",
+) -> Figure:
     """Reaction functions over ``(inflation, output gap)``, one panel per policy, on one colour scale.
 
     Args:
@@ -235,14 +338,25 @@ def policy_surface_grid(panels: Mapping[str, tuple[np.ndarray, np.ndarray, np.nd
     n = len(panels)
     ncols = min(ncols, n)
     nrows = -(-n // ncols)
-    fig, axes = plt.subplots(nrows, ncols, figsize=(5.2 * ncols + 0.6, 3.9 * nrows), sharex=True, sharey=True, squeeze=False)
+    fig, axes = plt.subplots(
+        nrows,
+        ncols,
+        figsize=(5.2 * ncols + 0.6, 3.9 * nrows),
+        sharex=True,
+        sharey=True,
+        squeeze=False,
+    )
     levels = np.linspace(0.0, rate_max, 16)
     filled = None
     for ax, (title, (PI, Y, RATE)) in zip(axes.ravel(), panels.items()):
         if style == "contour":
-            filled = ax.contourf(PI, Y, RATE, levels=levels, cmap="viridis", extend="neither")
+            filled = ax.contourf(
+                PI, Y, RATE, levels=levels, cmap="viridis", extend="neither"
+            )
         else:
-            filled = ax.pcolormesh(PI, Y, RATE, cmap="viridis", vmin=0.0, vmax=rate_max, shading="nearest")
+            filled = ax.pcolormesh(
+                PI, Y, RATE, cmap="viridis", vmin=0.0, vmax=rate_max, shading="nearest"
+            )
         ax.axvline(pi_star, color="black", lw=0.6, ls="--", alpha=0.5)
         ax.axhline(0.0, color="black", lw=0.6, ls="--", alpha=0.5)
         ax.set_title(title, fontsize=9.5)
@@ -254,11 +368,15 @@ def policy_surface_grid(panels: Mapping[str, tuple[np.ndarray, np.ndarray, np.nd
     for ax in axes[:, 0]:
         ax.set_ylabel("Output gap (percent)")
     if filled is not None:
-        fig.colorbar(filled, ax=axes.ravel().tolist(), shrink=0.9, label="Policy rate (percent)")
+        fig.colorbar(
+            filled, ax=axes.ravel().tolist(), shrink=0.9, label="Policy rate (percent)"
+        )
     return fig
 
 
-def training_curves(curves: Mapping[str, Sequence[float]], *, window: int = 25, ncols: int = 4) -> Figure:
+def training_curves(
+    curves: Mapping[str, Sequence[float]], *, window: int = 25, ncols: int = 4
+) -> Figure:
     """Rolling-mean episode returns, one panel per training run.
 
     Args:
@@ -274,9 +392,13 @@ def training_curves(curves: Mapping[str, Sequence[float]], *, window: int = 25, 
     n = len(curves)
     ncols = min(ncols, n)
     nrows = -(-n // ncols)
-    fig, axes = plt.subplots(nrows, ncols, figsize=(2.7 * ncols + 0.4, 2.3 * nrows + 0.3), squeeze=False)
+    fig, axes = plt.subplots(
+        nrows, ncols, figsize=(2.7 * ncols + 0.4, 2.3 * nrows + 0.3), squeeze=False
+    )
     for ax, (title, returns) in zip(axes.ravel(), curves.items()):
-        smooth = pd.Series(list(returns), dtype=float).rolling(window, min_periods=1).mean()
+        smooth = (
+            pd.Series(list(returns), dtype=float).rolling(window, min_periods=1).mean()
+        )
         ax.plot(smooth.to_numpy(), color=COLORS["blue"], lw=1.1)
         ax.set_title(title, fontsize=8.5)
         ax.tick_params(labelsize=7.5)

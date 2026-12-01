@@ -25,7 +25,7 @@
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 __all__ = ["nguyen_widrow_"]
 
@@ -57,7 +57,9 @@ def nguyen_widrow_(layer: nn.Linear, nonlinearity: str = "tanh") -> nn.Linear:
     in_features = layer.in_features
 
     if out_features <= 0 or in_features <= 0:
-        raise ValueError("Linear layer must have positive in_features and out_features.")
+        raise ValueError(
+            "Linear layer must have positive in_features and out_features."
+        )
 
     layer.weight.uniform_(-0.5, 0.5)
 

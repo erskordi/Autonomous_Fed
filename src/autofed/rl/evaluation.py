@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -43,17 +42,34 @@ __all__ = ["coefficient_table", "linearise_policy", "policy_surface"]
 RATE_LEVEL: float = 4.0
 
 
-def _grid_observations(y: torch.Tensor, pi: torch.Tensor, cell: TrainedCell, *, y_lag: Optional[torch.Tensor] = None,
-                       pi_lag: Optional[torch.Tensor] = None, rate_level: float = RATE_LEVEL) -> torch.Tensor:
+def _grid_observations(
+    y: torch.Tensor,
+    pi: torch.Tensor,
+    cell: TrainedCell,
+    *,
+    y_lag: torch.Tensor | None = None,
+    pi_lag: torch.Tensor | None = None,
+    rate_level: float = RATE_LEVEL,
+) -> torch.Tensor:
     """Observations for flattened grids; under ``x2`` a lag defaults to the current value."""
-    cols = [y, pi] if cell.obs_spec == "x1" else [y, y if y_lag is None else y_lag, pi, pi if pi_lag is None else pi_lag]
+    cols = (
+        [y, pi]
+        if cell.obs_spec == "x1"
+        else [y, y if y_lag is None else y_lag, pi, pi if pi_lag is None else pi_lag]
+    )
     if cell.lagged_rate:
         cols.append(torch.full_like(y, rate_level))
     return torch.stack(cols, dim=-1)
 
 
-def linearise_policy(cell: TrainedCell, *, y_grid: Optional[torch.Tensor] = None, pi_grid: Optional[torch.Tensor] = None,
-                     lagged: bool = True, rate_level: float = RATE_LEVEL) -> dict[str, float]:
+def linearise_policy(
+    cell: TrainedCell,
+    *,
+    y_grid: torch.Tensor | None = None,
+    pi_grid: torch.Tensor | None = None,
+    lagged: bool = True,
+    rate_level: float = RATE_LEVEL,
+) -> dict[str, float]:
     """OLS approximation of a trained policy in the level form of H&T (2021, Table 4).
 
     The *clipped* policy is evaluated on a grid, so the coefficients describe the rate the economy
@@ -83,7 +99,11 @@ def linearise_policy(cell: TrainedCell, *, y_grid: Optional[torch.Tensor] = None
     if with_lags:
         Y, YL, PI, PIL = torch.meshgrid(y_grid, y_grid, pi_grid, pi_grid, indexing="ij")
         y, y_lag, pi, pi_lag = (g.reshape(-1) for g in (Y, YL, PI, PIL))
-        rate = cell.rate(_grid_observations(y, pi, cell, y_lag=y_lag, pi_lag=pi_lag, rate_level=rate_level))
+        rate = cell.rate(
+            _grid_observations(
+                y, pi, cell, y_lag=y_lag, pi_lag=pi_lag, rate_level=rate_level
+            )
+        )
         X = torch.stack([torch.ones_like(pi), pi, pi_lag, y, y_lag], dim=-1)
     else:
         Y, PI = torch.meshgrid(y_grid, pi_grid, indexing="ij")
@@ -92,17 +112,36 @@ def linearise_policy(cell: TrainedCell, *, y_grid: Optional[torch.Tensor] = None
         X = torch.stack([torch.ones_like(pi), pi, y], dim=-1)
     coef = torch.linalg.lstsq(X, rate.unsqueeze(-1)).solution.squeeze(-1)
     resid = rate - X @ coef
-    r2 = 1.0 - float(resid.var(correction=0)) / max(float(rate.var(correction=0)), 1e-12)
+    r2 = 1.0 - float(resid.var(correction=0)) / max(
+        float(rate.var(correction=0)), 1e-12
+    )
     if with_lags:
-        return {"alpha0": float(coef[0]), "beta_pi": float(coef[1]), "beta_pi_1": float(coef[2]),
-                "beta_y": float(coef[3]), "beta_y_1": float(coef[4]), "R2": r2}
-    return {"alpha0": float(coef[0]), "beta_pi": float(coef[1]), "beta_pi_1": 0.0, "beta_y": float(coef[2]),
-            "beta_y_1": 0.0, "R2": r2}
+        return {
+            "alpha0": float(coef[0]),
+            "beta_pi": float(coef[1]),
+            "beta_pi_1": float(coef[2]),
+            "beta_y": float(coef[3]),
+            "beta_y_1": float(coef[4]),
+            "R2": r2,
+        }
+    return {
+        "alpha0": float(coef[0]),
+        "beta_pi": float(coef[1]),
+        "beta_pi_1": 0.0,
+        "beta_y": float(coef[2]),
+        "beta_y_1": 0.0,
+        "R2": r2,
+    }
 
 
-def policy_surface(cell: TrainedCell, *, y_range: tuple[float, float] = (-5.0, 5.0),
-                   pi_range: tuple[float, float] = (0.0, 5.0), points: int = 41,
-                   rate_level: float = RATE_LEVEL) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def policy_surface(
+    cell: TrainedCell,
+    *,
+    y_range: tuple[float, float] = (-5.0, 5.0),
+    pi_range: tuple[float, float] = (0.0, 5.0),
+    points: int = 41,
+    rate_level: float = RATE_LEVEL,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The learned reaction function on a ``(pi, y)`` grid, lags equal to current values.
 
     Returns:
@@ -111,12 +150,15 @@ def policy_surface(cell: TrainedCell, *, y_range: tuple[float, float] = (-5.0, 5
     y_values = torch.linspace(*y_range, points, dtype=torch.float64)
     pi_values = torch.linspace(*pi_range, points, dtype=torch.float64)
     Y, PI = torch.meshgrid(y_values, pi_values, indexing="ij")
-    rate = cell.rate(_grid_observations(Y.reshape(-1), PI.reshape(-1), cell, rate_level=rate_level)).reshape(Y.shape)
+    rate = cell.rate(
+        _grid_observations(Y.reshape(-1), PI.reshape(-1), cell, rate_level=rate_level)
+    ).reshape(Y.shape)
     return PI.numpy(), Y.numpy(), rate.numpy()
 
 
-def coefficient_table(cells: Iterable[TrainedCell], *, include_reference: bool = True,
-                      lagged: bool = True) -> pd.DataFrame:
+def coefficient_table(
+    cells: Iterable[TrainedCell], *, include_reference: bool = True, lagged: bool = True
+) -> pd.DataFrame:
     """Effective Taylor coefficients of trained cells, grouped by economy (the layout of H&T Table 4).
 
     Args:
@@ -131,8 +173,14 @@ def coefficient_table(cells: Iterable[TrainedCell], *, include_reference: bool =
     rows: dict[tuple[str, str], dict[str, float]] = {}
     if include_reference:
         for name, rule in REFERENCE_RULES.items():
-            rows[("Reference rules", name)] = {"alpha0": rule.alpha0, "beta_pi": rule.beta_pi, "beta_pi_1": math.nan,
-                                               "beta_y": rule.beta_y, "beta_y_1": math.nan, "R2": 1.0}
+            rows[("Reference rules", name)] = {
+                "alpha0": rule.alpha0,
+                "beta_pi": rule.beta_pi,
+                "beta_pi_1": math.nan,
+                "beta_y": rule.beta_y,
+                "beta_y_1": math.nan,
+                "R2": 1.0,
+            }
     any_lags = False
     for cell in cells:
         fit = linearise_policy(cell, lagged=lagged)
@@ -143,7 +191,18 @@ def coefficient_table(cells: Iterable[TrainedCell], *, include_reference: bool =
         rows[(cell.env_name, cell.label)] = fit
     table = pd.DataFrame.from_dict(rows, orient="index")
     table.index = pd.MultiIndex.from_tuples(table.index, names=["Economy", "Policy"])
-    columns = ["alpha0", "beta_pi", "beta_pi_1", "beta_y", "beta_y_1", "R2"] if any_lags else ["alpha0", "beta_pi", "beta_y", "R2"]
-    return table[columns].rename(columns={"alpha0": r"$\alpha_0$", "beta_pi": r"$\beta_\pi^0$" if any_lags else r"$\beta_\pi$",
-                                          "beta_pi_1": r"$\beta_\pi^1$", "beta_y": r"$\beta_y^0$" if any_lags else r"$\beta_y$",
-                                          "beta_y_1": r"$\beta_y^1$", "R2": r"$R^2$"})
+    columns = (
+        ["alpha0", "beta_pi", "beta_pi_1", "beta_y", "beta_y_1", "R2"]
+        if any_lags
+        else ["alpha0", "beta_pi", "beta_y", "R2"]
+    )
+    return table[columns].rename(
+        columns={
+            "alpha0": r"$\alpha_0$",
+            "beta_pi": r"$\beta_\pi^0$" if any_lags else r"$\beta_\pi$",
+            "beta_pi_1": r"$\beta_\pi^1$",
+            "beta_y": r"$\beta_y^0$" if any_lags else r"$\beta_y$",
+            "beta_y_1": r"$\beta_y^1$",
+            "R2": r"$R^2$",
+        }
+    )

@@ -26,10 +26,9 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
-from typing import Dict, List, Optional
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from .lm import ValidationLevenbergMarquardtTrainer, make_last_block_validation_split
 from .narx import NARXNet
@@ -41,6 +40,7 @@ __all__ = ["HiddenSearchSummary", "HiddenSearchTrialResult", "run_hidden_unit_se
 @dataclass
 class HiddenSearchTrialResult:
     """Single trial result for one hidden size."""
+
     hidden_size: int
     trial_seed: int
     best_epoch: int
@@ -48,18 +48,20 @@ class HiddenSearchTrialResult:
     val_mse: float
     overall_mse: float
     epochs_completed: int
-    model_state_dict: Dict[str, torch.Tensor]
+    model_state_dict: dict[str, torch.Tensor]
     x_scaler: MapMinMaxScaler
     y_scaler: MapMinMaxScaler
+
 
 @dataclass
 class HiddenSearchSummary:
     """Summary across all hidden sizes and trials."""
+
     equation_name: str
     selected_hidden_size: int
-    mean_val_mse_by_hidden: Dict[int, float]
-    best_trial_by_hidden: Dict[int, HiddenSearchTrialResult]
-    all_trials: List[HiddenSearchTrialResult]
+    mean_val_mse_by_hidden: dict[int, float]
+    best_trial_by_hidden: dict[int, HiddenSearchTrialResult]
+    all_trials: list[HiddenSearchTrialResult]
 
 
 def _emit(enabled: bool, message: str) -> None:
@@ -72,13 +74,23 @@ def _compute_mse(model: nn.Module, X: torch.Tensor, y: torch.Tensor) -> float:
     """Compute MSE for a fitted model."""
     with torch.no_grad():
         residuals = model(X) - y
-        return float(torch.mean(residuals ** 2).item())
+        return float(torch.mean(residuals**2).item())
 
 
-def _fit_one_hidden_search_trial(*, X: torch.Tensor, y: torch.Tensor, time_index: list, hidden_size: int, trial_seed: int, patience: int = 6,
-                                 max_epochs: int = 200, verbose: bool = False, val_fraction: float = 0.15,
-                                 dtype: torch.dtype = torch.float64,
-                                 device: Optional[torch.device] = None) -> HiddenSearchTrialResult:
+def _fit_one_hidden_search_trial(
+    *,
+    X: torch.Tensor,
+    y: torch.Tensor,
+    time_index: list,
+    hidden_size: int,
+    trial_seed: int,
+    patience: int = 6,
+    max_epochs: int = 200,
+    verbose: bool = False,
+    val_fraction: float = 0.15,
+    dtype: torch.dtype = torch.float64,
+    device: torch.device | None = None,
+) -> HiddenSearchTrialResult:
     """
     Run one hidden-search trial for a single hidden size.
     """
@@ -153,12 +165,24 @@ def _fit_one_hidden_search_trial(*, X: torch.Tensor, y: torch.Tensor, time_index
     )
 
 
-def run_hidden_unit_search(*, equation_name: str, X: torch.Tensor, y: torch.Tensor, time_index: list,
-                           hidden_min: int = 1, hidden_max: int = 10, n_trials: int = 30, base_seed: int = 123,
-                           patience: int = 6, max_epochs: int = 200, verbose: bool = False,
-                           val_fraction: float = 0.15, progress: bool = False,
-                           dtype: torch.dtype = torch.float64,
-                           device: Optional[torch.device] = None) -> HiddenSearchSummary:
+def run_hidden_unit_search(
+    *,
+    equation_name: str,
+    X: torch.Tensor,
+    y: torch.Tensor,
+    time_index: list,
+    hidden_min: int = 1,
+    hidden_max: int = 10,
+    n_trials: int = 30,
+    base_seed: int = 123,
+    patience: int = 6,
+    max_epochs: int = 200,
+    verbose: bool = False,
+    val_fraction: float = 0.15,
+    progress: bool = False,
+    dtype: torch.dtype = torch.float64,
+    device: torch.device | None = None,
+) -> HiddenSearchSummary:
     """
     Run the Bundesbank-style hidden search for one equation.
 
@@ -173,12 +197,12 @@ def run_hidden_unit_search(*, equation_name: str, X: torch.Tensor, y: torch.Tens
     if n_trials <= 0:
         raise ValueError("n_trials must be positive.")
 
-    all_trials: List[HiddenSearchTrialResult] = []
-    mean_val_mse_by_hidden: Dict[int, float] = {}
-    best_trial_by_hidden: Dict[int, HiddenSearchTrialResult] = {}
+    all_trials: list[HiddenSearchTrialResult] = []
+    mean_val_mse_by_hidden: dict[int, float] = {}
+    best_trial_by_hidden: dict[int, HiddenSearchTrialResult] = {}
 
     for hidden_size in range(hidden_min, hidden_max + 1):
-        trials_this_hidden: List[HiddenSearchTrialResult] = []
+        trials_this_hidden: list[HiddenSearchTrialResult] = []
 
         for trial_idx in range(n_trials):
             trial_seed = base_seed + 10_000 * hidden_size + trial_idx
@@ -200,23 +224,29 @@ def run_hidden_unit_search(*, equation_name: str, X: torch.Tensor, y: torch.Tens
             trials_this_hidden.append(trial_result)
             all_trials.append(trial_result)
 
-        mean_val_mse = sum(t.val_mse for t in trials_this_hidden) / len(trials_this_hidden)
+        mean_val_mse = sum(t.val_mse for t in trials_this_hidden) / len(
+            trials_this_hidden
+        )
         mean_val_mse_by_hidden[hidden_size] = mean_val_mse
 
         best_trial = min(trials_this_hidden, key=lambda t: t.overall_mse)
         best_trial_by_hidden[hidden_size] = best_trial
 
-        _emit(progress, 
+        _emit(
+            progress,
             f"[{equation_name}] hidden={hidden_size:2d} | "
             f"mean validation MSE={mean_val_mse:.8f} | "
-            f"best overall MSE={best_trial.overall_mse:.8f}"
+            f"best overall MSE={best_trial.overall_mse:.8f}",
         )
 
-    selected_hidden_size = min(mean_val_mse_by_hidden, key=mean_val_mse_by_hidden.get)
+    selected_hidden_size = min(
+        mean_val_mse_by_hidden, key=lambda size: mean_val_mse_by_hidden[size]
+    )
 
-    _emit(progress, 
+    _emit(
+        progress,
         f"\n[{equation_name}] selected hidden size = {selected_hidden_size} "
-        f"(lowest mean validation MSE across {n_trials} trials)"
+        f"(lowest mean validation MSE across {n_trials} trials)",
     )
 
     return HiddenSearchSummary(

@@ -52,7 +52,9 @@ def save_frame(frame: pd.DataFrame, path: str | os.PathLike[str]) -> Path:
     return target
 
 
-def load_frame(path: str | os.PathLike[str], *, producer: str = "the notebook that writes it") -> pd.DataFrame:
+def load_frame(
+    path: str | os.PathLike[str], *, producer: str = "the notebook that writes it"
+) -> pd.DataFrame:
     """Read a frame written by :func:`save_frame`.
 
     Args:
